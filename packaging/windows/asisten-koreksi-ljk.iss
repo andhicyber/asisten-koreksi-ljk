@@ -26,6 +26,8 @@ UninstallDisplayIcon={app}\{#ExeApp}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=wizard.bmp,wizard2x.bmp
+WizardSmallImageFile=kecil.bmp,kecil2x.bmp
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
@@ -40,7 +42,9 @@ indonesian.Dibuat=Dibuat oleh Andhi, Nurul, dan Fitri. Gratis untuk semua guru d
 english.Dibuat=Made by Andhi, Nurul, and Fitri. Free for all teachers and schools.
 
 [Messages]
-indonesian.WelcomeLabel2=Program ini akan memasang [name/ver] di komputer Anda.%n%nDibuat oleh Andhi, Nurul, dan Fitri. Gratis untuk semua guru dan sekolah.%n%nTutup aplikasi lain sebelum melanjutkan.
+indonesian.SetupWindowTitle=Pemasangan %1
+indonesian.WelcomeLabel1=Selamat datang
+indonesian.WelcomeLabel2=Program ini akan memasang [name/ver] di komputer Anda.%n%nDibuat oleh Andhi, Nurul, dan Fitri. Gratis untuk semua guru dan sekolah.%n%nTutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

@@ -6,14 +6,56 @@ Gambar lembar hanya ditampilkan ke guru di layar ini.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QInputDialog, QLabel, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QSpinBox,
+                               QVBoxLayout, QWidget)
 
 from .. import baca
 from ..excel import potongan_soal
 from ..lembar import X0, X1
 from ..nilai import hitung
 from ..proses import rapikan_nama
-from .gaya import BarisPil, Pesan, angka, buka, gulir, kartu, kepala_halaman, label, pixmap_dari, tanya, tombol
+from .gaya import (BarisPil, NavKasus, Pesan, angka, baris, buka, chip, gulir, kartu, kepala_halaman, label, pemisah,
+                   pixmap_dari, tanya, tombol)
+
+
+def _potong_absen(img, L_hal):
+    """Kotak No. Absen (tulisan + puluhan + satuan) disusun bertumpuk agar terbaca di gambar kecil."""
+    import numpy as np
+
+    if img is None or "absen" not in L_hal:
+        return None
+    s = baca.SKALA
+    bagian = []
+    for nama in ("puluhan", "satuan"):
+        kot = list(L_hal["absen"][nama].values())
+        x0 = min(k[0] for k in kot) - 46
+        x1 = max(k[0] + k[2] for k in kot) + 4
+        y0 = min(k[1] for k in kot) - 4
+        y1 = max(k[1] + k[2] for k in kot) + 4
+        bagian.append(img[int(y0 * s):int(y1 * s), max(0, int(x0 * s)):int(x1 * s)])
+    t = L_hal.get("absen_tulis")
+    if t:
+        x0, y0 = t[0][0] - 72, t[0][1] - 3
+        x1, y1 = t[-1][0] + t[-1][2] + 4, t[0][1] + t[0][3] + 3
+        bagian.insert(0, img[int(y0 * s):int(y1 * s), int(x0 * s):int(x1 * s)])
+    lebar = max(b.shape[1] for b in bagian)
+    hasil = [np.pad(b, ((4, 4), (0, lebar - b.shape[1])), constant_values=255) for b in bagian]
+    return np.vstack(hasil)
+
+
+def _potong_blok(img, L_hal, awalan):
+    """Potong gambar lurus pada gabungan blok yang namanya diawali salah satu awalan (pt -> px)."""
+    if img is None:
+        return None
+    kotak = [b["kotak"] for b in L_hal.get("blok", []) if b["nama"].startswith(awalan)]
+    if not kotak:
+        return None
+    s = baca.SKALA
+    x0 = min(k[0] for k in kotak) - 6
+    y0 = min(k[1] for k in kotak) - 6
+    x1 = max(k[0] + k[2] for k in kotak) + 6
+    y1 = max(k[1] + k[3] for k in kotak) + 6
+    return img[max(0, int(y0 * s)):int(y1 * s), max(0, int(x0 * s)):int(x1 * s)]
 from .hal_dasar import Halaman
 
 
@@ -38,16 +80,25 @@ class _DasarValidasi(Halaman):
     judul = ""
     sub = ""
 
+    kata_nav = "Kasus"
+    ket_nav = "kasus belum dipilih"
+    lebar_maks = 1100
+
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.kepala = kepala_halaman(self.judul, self.sub)
+        self.hitung_kanan = label("", wrap=False)
+        self.hitung_kanan.setStyleSheet("font-weight:700; color:#4B5565;")
+        self.kepala = kepala_halaman(self.judul, self.sub, [self.hitung_kanan])
         self.v.addWidget(self.kepala)
+        self.nav = NavKasus(self.kata_nav, self.ket_nav)
+        self.nav.pindah.connect(self._ke_kasus)
         self.pil = BarisPil()
         self.pil.dipilih.connect(self._pilih)
         self.v.addWidget(self.pil)
         self.pesan = Pesan()
         self.v.addWidget(self.pesan)
         self.isi = QWidget()
+        self.isi.setMaximumWidth(self.lebar_maks)
         self.isi_lay = QVBoxLayout(self.isi)
         self.isi_lay.setContentsMargins(0, 0, 0, 0)
         self.isi_lay.setSpacing(12)
@@ -58,11 +109,14 @@ class _DasarValidasi(Halaman):
 
     def segarkan(self):
         m = self.ctx.mapel_sah()
-        self.pil.isi([(x, x) for x in self.ctx.daftar_mapel()], m)
+        daftar = self.ctx.daftar_mapel()
+        self.pil.isi([(x, self.ctx.ujian(x).mapel) for x in daftar], m)
+        self.pil.setVisible(len(daftar) > 1)
         self.pesan.sembunyi()
         self._pilih(m, reset=True)
 
     def _pilih(self, m, reset=True):
+        self.hitung_kanan.setText("")
         self.mapel = m
         if reset:
             self.i = 0
@@ -92,21 +146,13 @@ class _DasarValidasi(Halaman):
         raise NotImplementedError
 
     def navigasi(self, n, teks_sisa=""):
-        h = QHBoxLayout()
-        h.addWidget(label(f"<b>{self.i + 1} dari {n}</b> {teks_sisa}", wrap=False))
-        h.addStretch(1)
-        sb = tombol("Sebelumnya", lambda: self._geser(-1, n))
-        bb = tombol("Berikutnya", lambda: self._geser(1, n))
-        sb.setEnabled(self.i > 0)
-        bb.setEnabled(self.i < n - 1)
-        h.addWidget(sb)
-        h.addWidget(bb)
-        w = QWidget()
-        w.setLayout(h)
-        return w
+        nav = NavKasus(self.kata_nav, self.ket_nav)
+        nav.pindah.connect(self._ke_kasus)
+        nav.atur(self.i, n)
+        return nav
 
-    def _geser(self, d, n):
-        self.i = max(0, min(n - 1, self.i + d))
+    def _ke_kasus(self, i):
+        self.i = max(0, i)
         self._pilih(self.mapel, reset=False)
 
 
@@ -124,6 +170,15 @@ class HalPeriksa(_DasarValidasi):
     judul = "Periksa jawaban"
     sub = "Jawaban yang ragu. Usulan sudah terpilih, guru yang memutuskan."
 
+    lebar_maks = 860
+
+    def segarkan(self):
+        super().segarkan()
+        i = getattr(self.ctx, "mulai_periksa", None)
+        if i is not None:
+            self.ctx.mulai_periksa = None
+            self._ke_kasus(i)
+
     def tampil(self, u):
         rk = hitung(u)
         daftar = rk.cek
@@ -131,6 +186,7 @@ class HalPeriksa(_DasarValidasi):
             self.isi_lay.addWidget(kartu(label("Tidak ada jawaban yang perlu dicek untuk mapel ini.")))
             return
         self.i = min(self.i, len(daftar) - 1)
+        self.hitung_kanan.setText(f"{self.i + 1} dari {len(daftar)}")
         it = daftar[self.i]
         nama = self.ctx.nama_siswa().get(it.absen, "")
         l = u.satu_lembar(it.lembar_id) if it.lembar_id else None
@@ -140,17 +196,31 @@ class HalPeriksa(_DasarValidasi):
         jenis = {"pg": "PG", "isian": "Isian", "uraian": "Uraian"}[it.jenis]
         b = rk.bobot
         satuan = b["uraian"] if it.jenis == "uraian" else (b["pg"] if it.jenis == "pg" else b["isian"])
-        self.isi_lay.addWidget(self.navigasi(len(daftar), "jawaban belum diputuskan"))
-        info = [f"<span style='font-size:18px;font-weight:700'>{jenis} {it.nomor}</span> · Absen {it.absen:02d}"
-                f" {('· ' + nama) if nama else ''}"]
+        judul = baris(chip(jenis, "biru"), label(f"<b style='font-size:15px'>{jenis} {it.nomor}</b>"
+                                                  f"<span style='color:#4B5565'> · Absen {it.absen:02d}"
+                                                  f"{(' · ' + nama) if nama else ''}"
+                                                  f"{(' · ' + u.mapel) if len(self.ctx.daftar_mapel()) > 1 else ''}"
+                                                  "</span>", wrap=False))
+        g = _gambar_label(pot, 780) if pot is not None else label("(potongan gambar tidak tersedia)")
+        g.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        g.setStyleSheet("background:#FAFAF9; border:1px solid #94A3B8; border-radius:6px; padding:10px;")
+        kiri = QVBoxLayout()
+        kiri.setSpacing(2)
+        kiri.addWidget(label("<b>Kunci / rubrik</b>", "kecil"))
+        kiri.addWidget(label(it.kunci_jawab or "(kunci kosong)"))
         if it.teks:
-            info.append(f"<b>Dibaca:</b> {it.teks}")
-        if it.kunci_jawab:
-            info.append(f"<b>Kunci / pedoman:</b> {it.kunci_jawab}")
-        info.append(f"<b>Alasan perlu dicek:</b> {it.alasan}")
-        g = _gambar_label(pot, 900) if pot is not None else label("(potongan gambar tidak tersedia)")
+            kiri.addWidget(label(f"<span style='color:#4B5565'>Dibaca: {it.teks}</span>", "kecil"))
+        kanan = QVBoxLayout()
+        kanan.setSpacing(2)
+        kanan.addWidget(label("<b>Alasan perlu dicek</b>", "kecil"))
+        kanan.addWidget(label(it.alasan))
+        dua = QHBoxLayout()
+        dua.setSpacing(24)
+        dua.addLayout(kiri, 1)
+        dua.addLayout(kanan, 1)
         self.pilihan = QButtonGroup(self)
         bar = QHBoxLayout()
+        bar.setSpacing(10)
         for o in it.opsi:
             teks = f"{o}" if it.jenis == "uraian" else ("0" if o == 0 else angka(satuan))
             bt = tombol(teks, nama="skor")
@@ -161,15 +231,19 @@ class HalPeriksa(_DasarValidasi):
             self.pilihan.addButton(bt)
             bar.addWidget(bt)
         bar.addStretch(1)
-        ket = ("Level uraian 0/1/2 (skor = level × " + angka(satuan) + ")") if it.jenis == "uraian" else "Skor soal ini"
-        usul = "-" if it.usulan is None else it.usulan
+        sumber = {"kode": "aplikasi", "AI": "AI", "guru": "guru"}.get(it.sumber_usulan, it.sumber_usulan or "aplikasi")
+        usul = "-" if it.usulan is None else angka(it.usulan)
+        ket = "Level uraian (skor = level × " + angka(satuan) + ")" if it.jenis == "uraian" else "Skor"
         tb = QHBoxLayout()
+        sb = tombol("Sebelumnya", lambda: self._ke_kasus(self.i - 1))
+        sb.setEnabled(self.i > 0)
+        tb.addWidget(sb)
         tb.addWidget(tombol("Simpan & lanjut", lambda: self.simpan(u, it), "utama"))
         if it.jenis == "isian" and it.teks:
-            tb.addWidget(tombol("Benar + jadikan kunci", lambda: self.jadikan_kunci(u, it)))
+            tb.addWidget(tombol("Benar + jadikan kunci", lambda: self.jadikan_kunci(u, it), "garisBiru"))
         tb.addStretch(1)
-        self.isi_lay.addWidget(kartu(label("<br>".join(info)), g,
-                                     label(f"{ket} · usulan {it.sumber_usulan or 'kode'}: {usul}", "kecil"), bar, tb))
+        self.isi_lay.addWidget(kartu(judul, g, dua, label(f"<b>{ket}</b> (usulan {sumber}: {usul})", "kecil"), bar,
+                                     pemisah(), tb, jarak=14, margin=22))
 
     def _nilai_terpilih(self):
         b = self.pilihan.checkedButton()
@@ -207,34 +281,53 @@ class HalKembar(_DasarValidasi):
     judul = "Pilih lembar kembar"
     sub = ("Satu No. Absen punya lebih dari satu lembar untuk halaman yang sama, dan kertasnya berbeda. "
            "Siswa ini belum dinilai sampai dipilih. Lembar yang tidak dipilih dipindah, tidak dihapus.")
+    lebar_maks = 16777215
 
     def tampil(self, u):
         rk = hitung(u)
         daftar = rk.kembar
         if not daftar:
+            self.kepala.sub.setText(self.sub)
             self.isi_lay.addWidget(kartu(label("Tidak ada lembar kembar untuk mapel ini.")))
             return
         self.i = min(self.i, len(daftar) - 1)
         absen, hal, ids = daftar[self.i]
         nama = self.ctx.nama_siswa().get(absen, "")
-        self.isi_lay.addWidget(self.navigasi(len(daftar), f"· Absen {absen:02d} {nama} · halaman {hal}"))
-        baris = QHBoxLayout()
-        for lid in ids:
-            l = u.satu_lembar(lid)
+        lembar = [u.satu_lembar(lid) for lid in ids]
+        mirip = ""
+        try:
+            from ..proses import _korelasi, _peta_tinta
+
+            cache: dict = {}
+            p = [_peta_tinta(u, l, cache) for l in lembar[:2]]
+            if all(x is not None for x in p):
+                mirip = f" (kemiripan {angka(round(_korelasi(p[0], p[1]), 2))})"
+        except Exception:  # noqa: BLE001
+            pass
+        self.kepala.sub.setText(f"{u.mapel} · Absen {absen:02d}{(' ' + nama) if nama else ''} · halaman {hal} punya "
+                                f"{len(ids)} lembar dengan kertas berbeda{mirip}. Siswa ini belum dinilai sampai dipilih.")
+        self.isi_lay.addWidget(self.navigasi(len(daftar)))
+        baris_k = QHBoxLayout()
+        baris_k.setSpacing(20)
+        for l in lembar:
+            lid = l["id"]
             img = _gambar(u, l)
             v = QVBoxLayout()
-            v.addWidget(label(f"<b>{l['berkas_asli']}</b> · dipindai {l['waktu'].replace('T', ' ')}", "kecil"))
-            v.addWidget(gulir(_gambar_label(img, 520)), 1)
-            tb = QHBoxLayout()
-            tb.addWidget(tombol("Ini yang benar", lambda _=False, x=lid: self.pilih_ini(u, absen, hal, ids, x), "utama"))
-            tb.addWidget(tombol("Absen salah...", lambda _=False, x=lid: self.absen_salah(u, x, absen)))
-            v.addLayout(tb)
+            v.setSpacing(10)
+            v.addWidget(baris(label(f"<b>{l['berkas_asli']}</b>", wrap=False),
+                              label(f"dipindai {l['waktu'][11:16].replace(':', '.')}", "kecil", wrap=False),
+                              regang=1))
+            gl = _gambar_label(img, 460)
+            gl.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+            v.addWidget(gl)
+            v.addWidget(baris(tombol("Ini yang benar", lambda _=False, x=lid: self.pilih_ini(u, absen, hal, ids, x),
+                                     "utama"),
+                              tombol("Absen salah...", lambda _=False, x=lid: self.absen_salah(u, x, absen))))
             w = QWidget()
             w.setLayout(v)
-            w.setMinimumHeight(640)
-            baris.addWidget(kartu(w, margin=10))
+            baris_k.addWidget(kartu(w, margin=16), 1)
         w = QWidget()
-        w.setLayout(baris)
+        w.setLayout(baris_k)
         self.isi_lay.addWidget(w)
 
     def pilih_ini(self, u, absen, hal, ids, dipilih):
@@ -261,9 +354,12 @@ class HalKembar(_DasarValidasi):
 
 # ---------------------------------------------------------------------------
 class HalValidasi(_DasarValidasi):
-    judul = "Validasi tanpa koreksi"
-    sub = ("Mode PG + koreksi manual. Tidak ditemukan coretan nomor atau silang kotak 1/2 dari guru di lembar ini, "
+    judul = "Validasi lembar tanpa koreksi"
+    sub = ("Mode PG + koreksi manual. Tidak ditemukan coretan nomor atau tanda kotak 1/2 dari guru di lembar ini, "
            "jadi isian dan uraiannya belum dinilai.")
+    kata_nav = "Lembar"
+    ket_nav = "lembar belum divalidasi"
+    lebar_maks = 860
 
     def tampil(self, u):
         rk = hitung(u)
@@ -278,16 +374,24 @@ class HalValidasi(_DasarValidasi):
         lid = ids[self.i]
         l = u.satu_lembar(lid)
         absen = u.absen_lembar(l)
-        self.isi_lay.addWidget(self.navigasi(len(ids), f"· {l['berkas_asli']} · Absen {absen:02d} · halaman {l['hal']}"))
-        tb = QHBoxLayout()
-        tb.addWidget(tombol("Benar semua", lambda: self.putus(u, l, "benar_semua"), "utama"))
-        tb.addWidget(tombol("Salah jawaban (pindahkan)", lambda: self.putus(u, l, "salah_jawaban"), "bahaya"))
-        tb.addWidget(tombol("Ada koreksi, tidak terbaca", lambda: self.putus(u, l, "tidak_terbaca")))
-        tb.addStretch(1)
-        self.isi_lay.addWidget(kartu(tb, label("Benar semua: isian penuh, uraian level 2. Salah jawaban: lembar "
-                                               "dipindah ke 4_cek_gagal_scan/salah_jawaban. Ada koreksi tidak "
-                                               "terbaca: semua nomor masuk Periksa jawaban.", "kecil"),
-                                     _gambar_label(_gambar(u, l), 760)))
+        self.isi_lay.addWidget(self.navigasi(len(ids)))
+        tb = baris(tombol("Benar semua", lambda: self.putus(u, l, "benar_semua"), "utama"),
+                   tombol("Salah jawaban (pindahkan)", lambda: self.putus(u, l, "salah_jawaban"), "garisMerah"),
+                   tombol("Ada koreksi, tidak terbaca", lambda: self.putus(u, l, "tidak_terbaca")))
+        tb.setToolTip("Benar semua: isian penuh, uraian level 2. Salah jawaban: lembar dipindah ke "
+                      "4_cek_gagal_scan/salah_jawaban. Ada koreksi tidak terbaca: semua nomor masuk Periksa jawaban.")
+        self.isi_lay.addWidget(tb)
+        img = _gambar(u, l)
+        pot = _potong_blok(img, u.layout(l["versi"])["halaman"][str(l["hal"])], ("isian", "uraian"))
+        gl = _gambar_label(pot if pot is not None else img, 780)
+        gl.setAlignment(Qt.AlignCenter)
+        gl.setStyleSheet("background:#FAFAF9; border:1px solid #E3E8EF; border-radius:8px; padding:8px;")
+        self.isi_lay.addWidget(kartu(
+            baris(label(f"<b>{l['berkas_asli']}</b>", wrap=False),
+                  label(f"{u.mapel} · Absen {absen:02d} · halaman {l['hal']}", "kecil", wrap=False), regang=1),
+            gl, label("Benar semua: isian penuh, uraian level 2. Salah jawaban: lembar dipindah ke "
+                      "4_cek_gagal_scan/salah_jawaban. Ada koreksi tidak terbaca: semua nomor masuk Periksa jawaban.",
+                      "kecil"), margin=16))
 
     def putus(self, u, l, keputusan):
         absen = u.absen_lembar(l)
@@ -306,6 +410,7 @@ class HalValidasi(_DasarValidasi):
 class HalAbsen(_DasarValidasi):
     judul = "Perbaiki No. Absen"
     sub = "Lembar yang kotak No. Absen-nya kosong atau ragu. Gambar hanya ditampilkan untuk guru, tidak dibaca AI."
+    lebar_maks = 980
 
     def tampil(self, u):
         rk = hitung(u)
@@ -313,34 +418,43 @@ class HalAbsen(_DasarValidasi):
         if not daftar:
             self.isi_lay.addWidget(kartu(label("Semua lembar punya No. Absen yang jelas.")))
             return
-        self.i = min(self.i, len(daftar) - 1)
-        l = daftar[self.i]
-        img = _gambar(u, l)
-        alasan = {"kosong": "kotak No. Absen kosong", "ragu": "silang No. Absen ragu atau ganda"}.get(
-            l.get("absen_status"), "No. Absen tidak terbaca")
-        self.isi_lay.addWidget(self.navigasi(len(daftar), f"· {l['berkas_asli']} · halaman {l['hal']} · {alasan}"))
-        potong = None
-        if img is not None:
-            s = baca.SKALA
-            potong = img[int(140 * s):int(212 * s), int((X0 - 6) * s):int((X1 + 6) * s)]
-        self.spin = QSpinBox()
-        self.spin.setRange(1, 49)
-        self.spin.setFixedWidth(100)
-        if l.get("absen"):
-            self.spin.setValue(int(l["absen"]))
-        tb = QHBoxLayout()
-        tb.addWidget(label("No. Absen", wrap=False))
-        tb.addWidget(self.spin)
-        tb.addWidget(tombol("Simpan", lambda: self.simpan(u, l), "utama"))
-        tb.addStretch(1)
-        tb.addWidget(tombol("Hapus lembar", lambda: self.hapus(u, l), "bahaya"))
-        self.isi_lay.addWidget(kartu(_gambar_label(potong, 900), tb,
-                                     label("\"Hapus lembar\" untuk scan yang bukan lembar siswa (kertas kosong, lembar "
-                                           "contoh, scan rusak yang sudah dipindai ulang). Dihapus permanen.", "kecil"),
-                                     _gambar_label(img, 560)))
+        for l in daftar:
+            img = _gambar(u, l)
+            alasan = {"kosong": "kotak No. Absen kosong", "ragu": "silang No. Absen ragu atau ganda"}.get(
+                l.get("absen_status"), "No. Absen tidak terbaca")
+            pot = _potong_absen(img, u.layout(l["versi"])["halaman"][str(l["hal"])])
+            gb = _gambar_label(pot, 280)
+            gb.setStyleSheet("background:#F8FAFC; border:1px solid #E3E8EF; border-radius:8px; padding:6px;")
+            gb.setToolTip("Klik untuk melihat seluruh lembar")
+            gb.mousePressEvent = lambda _e, ll=l: buka(u.folder / ll["berkas_lurus"]) if ll.get("berkas_lurus") else None
+            e = QLineEdit(str(l["absen"]) if l.get("absen") else "")
+            e.setFixedWidth(80)
+            e.setMinimumHeight(38)
+            e.setAlignment(Qt.AlignCenter)
+            info = QVBoxLayout()
+            info.setSpacing(2)
+            info.addWidget(label(f"<b>{l['berkas_asli']}</b>", wrap=False))
+            info.addWidget(label(f"{u.mapel} · hal. {l['hal']} · {alasan}", "kecil"))
+            h = QHBoxLayout()
+            h.setSpacing(16)
+            h.addWidget(gb)
+            h.addLayout(info, 1)
+            h.addWidget(label("No. Absen", "kecil", wrap=False))
+            h.addWidget(e)
+            h.addWidget(tombol("Simpan", lambda _=False, ll=l, ee=e: self.simpan(u, ll, ee), "utama"))
+            h.addWidget(tombol("Hapus lembar", lambda _=False, ll=l: self.hapus(u, ll), "garisMerah"))
+            self.isi_lay.addWidget(kartu(h, margin=16))
+        self.isi_lay.addWidget(label("\"Hapus lembar\" untuk scan yang bukan lembar siswa (kertas kosong, lembar contoh, "
+                                     "scan rusak yang sudah dipindai ulang). Lembar dihapus permanen setelah "
+                                     "konfirmasi. Klik gambar untuk melihat seluruh lembar.", "kecil"))
 
-    def simpan(self, u, l):
-        n = self.spin.value()
+    def simpan(self, u, l, e):
+        try:
+            n = int(e.text().strip())
+            assert 1 <= n <= 49
+        except (ValueError, AssertionError):
+            self.pesan.tampil("No. Absen harus angka 1 sampai 49.", "galat")
+            return
         u.ubah_lembar(l["id"], absen_guru=n)
         u.catat("Perbaiki No. Absen", f"{n:02d}", l["berkas_asli"], "-", l.get("absen") or "-", f"Absen {n:02d}")
         rapikan_nama(u)

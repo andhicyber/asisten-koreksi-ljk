@@ -21,8 +21,9 @@ class PekerjaNilai(QThread):
     gagal = Signal(str)
 
     def __init__(self, peng: Pengaturan, berkas: list[Path], folder_target: Path | None, mode: str | None,
-                 folder_kelas: Path, nilai_ulang: bool = False):
+                 folder_kelas: Path, nilai_ulang: bool = False, absen: set[int] | None = None):
         super().__init__()
+        self.absen = absen
         self.peng, self.berkas, self.folder_target = peng, berkas, folder_target
         self.mode, self.folder_kelas, self.nilai_ulang = mode, folder_kelas, nilai_ulang
 
@@ -36,7 +37,7 @@ class PekerjaNilai(QThread):
                 target.set_meta("mode", self.mode)
             if self.berkas:
                 rk = penilai.impor(self.berkas, target=target,
-                                   folder_tidak_dikenali=self.folder_kelas / "tidak_dikenali")
+                                   folder_tidak_dikenali=self.folder_kelas / "tidak_dikenali", absen=self.absen)
             else:
                 rk = Ringkasan()
             daftar = list(rk.ujian)
@@ -48,7 +49,7 @@ class PekerjaNilai(QThread):
                 if self.mode and u.mode != self.mode:
                     u.set_meta("mode", self.mode)
                 if u.mode == "semua" and klien.aktif:
-                    rk.galat_ai += penilai.baca_ai(u, klien)
+                    rk.galat_ai += penilai.baca_ai(u, klien, self.absen)
                 self.kemajuan.emit(92, f"Menulis rekap Excel ({u.mapel})...")
                 nama = modul_siswa.peta_nama(u.folder.parent)
                 xl = buat_rekap(u, nama)

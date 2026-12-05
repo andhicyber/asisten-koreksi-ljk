@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView,
-                               QLineEdit, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from .. import siswa as modul_siswa
 from ..konfigurasi import nama_folder_asesmen, nama_folder_kelas
 from ..nilai import MODE, hitung
-from .gaya import Pesan, buka, galat, gulir, kartu, kepala_halaman, label, tombol, tanya
+from .gaya import (Pesan, baris, buka, chip, galat, gulir, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
+                   label, tabel_bersih, tombol, tanya)
 
 
 class Halaman(QWidget):
@@ -41,22 +43,40 @@ class HalBeranda(Halaman):
         self.pesan = Pesan()
         self.v.addWidget(self.pesan)
         self.baris_angka = QHBoxLayout()
-        self.baris_angka.setSpacing(12)
+        self.baris_angka.setSpacing(16)
         self.v.addLayout(self.baris_angka)
-        self.tabel = QTableWidget(0, 5)
-        self.tabel.setHorizontalHeaderLabels(["Mapel", "Mode", "Siswa dinilai", "Butuh validasi", ""])
+        self.tabel = tabel_bersih(["MAPEL", "MODE", "SISWA DINILAI", ""])
         hh = self.tabel.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tabel.verticalHeader().hide()
-        self.tabel.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.tabel.setSelectionMode(QTableWidget.NoSelection)
-        self.v.addWidget(kartu(label("Kemajuan penilaian per mapel", wrap=False), self.tabel))
+        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Fixed)
+        hh.setSectionResizeMode(3, QHeaderView.Fixed)
+        self.tabel.setColumnWidth(2, 230)
+        self.tabel.setColumnWidth(3, 90)
+        self.tabel.verticalHeader().setDefaultSectionSize(52)
+        kiri = kartu_judul("Kemajuan penilaian per mapel", None, self.tabel, margin=18)
+        kiri.badan.setContentsMargins(0, 0, 0, 0)
+        self.tindakan = QVBoxLayout()
+        self.tindakan.setSpacing(0)
+        kanan = kartu_judul("Perlu tindakan", None, self.tindakan, margin=18)
+        kanan.badan.setContentsMargins(0, 0, 0, 14)
+        kanan.setMinimumWidth(380)
+        kanan.setMaximumWidth(420)
+        h = QHBoxLayout()
+        h.setSpacing(20)
+        h.addWidget(kiri, 1, Qt.AlignTop)
+        h.addWidget(kanan, 0, Qt.AlignTop)
+        self.v.addLayout(h)
         self.v.addStretch(1)
 
     def _angka(self, judul, nilai, catatan):
-        return kartu(label(judul, "kecil"), label(f"<span style='font-size:26px;font-weight:700'>{nilai}</span>"),
-                     label(catatan, "kecil"), jarak=4)
+        return kartu(label(judul, "labelKolom"), label(str(nilai), "angkaBesar"), label(catatan, "kecil"), jarak=4)
+
+    def _bersih(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
 
     def segarkan(self):
         ctx = self.ctx
@@ -70,39 +90,97 @@ class HalBeranda(Halaman):
                               "Lalu isi Siswa, buat lembar jawab, dan kunci jawaban.", "awas")
         else:
             self.pesan.sembunyi()
-        while self.baris_angka.count():
-            w = self.baris_angka.takeAt(0).widget()
-            if w:
-                w.deleteLater()
+        self._bersih(self.baris_angka)
+        self._bersih(self.tindakan)
         mapel = ctx.daftar_mapel()
         jml_siswa = len(ctx.siswa())
-        total_validasi, total_dinilai = 0, 0
+        self.tabel.clearSpans()
+        self.tabel.setRowCount(0)
+        tot = {"baru": 0, "dinilai": 0, "cek": 0, "kembar": 0, "validasi": 0, "absen": 0}
+        di = {"cek": [], "kembar": [], "validasi": [], "absen": []}
+        selesai = []
         self.tabel.setRowCount(len(mapel))
         for i, m in enumerate(mapel):
             u = ctx.ujian(m)
+            baru = len(ctx.berkas_baru(m))
+            tot["baru"] += baru
             try:
                 r = hitung(u)
                 dinilai = len([s for s in r.siswa.values() if s.skor.get("total") is not None])
-                val = len(r.cek) + len(r.kembar) + len(r.absen_ragu) + len(set(r.tanpa_koreksi))
+                n = {"cek": len(r.cek), "kembar": len(r.kembar), "validasi": len(set(r.tanpa_koreksi)),
+                     "absen": len(r.absen_ragu)}
             except Exception:  # noqa: BLE001
-                dinilai, val = 0, 0
-            total_validasi += val
-            total_dinilai += dinilai
+                dinilai, n = 0, {"cek": 0, "kembar": 0, "validasi": 0, "absen": 0}
+            tot["dinilai"] += dinilai
+            for k, v in n.items():
+                tot[k] += v
+                if v:
+                    di[k].append(u.mapel)
+            target = jml_siswa or dinilai
+            if target and dinilai >= target and not any(n.values()):
+                selesai.append(u.mapel)
             self.tabel.setItem(i, 0, QTableWidgetItem(u.mapel))
-            self.tabel.setItem(i, 1, QTableWidgetItem(MODE.get(u.mode, u.mode)))
-            self.tabel.setItem(i, 2, QTableWidgetItem(f"{dinilai}/{jml_siswa or '-'}"))
-            self.tabel.setItem(i, 3, QTableWidgetItem(str(val) if val else "-"))
-            b = tombol("Rekap" if dinilai else "Nilai")
+            f = self.tabel.item(i, 0).font()
+            f.setBold(True)
+            self.tabel.item(i, 0).setFont(f)
+            self.tabel.setItem(i, 1, QTableWidgetItem(MODE.get(u.mode, u.mode) if dinilai else "—"))
+            bar = QProgressBar()
+            bar.setObjectName("miniHijau" if target and dinilai >= target else "mini")
+            bar.setRange(0, max(1, target))
+            bar.setValue(min(dinilai, max(1, target)))
+            bar.setTextVisible(False)
+            bar.setFixedWidth(150)
+            self.tabel.setCellWidget(i, 2, baris(bar, label(f"{dinilai}/{jml_siswa or '-'}", "kecil", wrap=False),
+                                                 jarak=8))
+            b = tombol("Rekap" if dinilai else "Nilai", nama="tautan")
             b.clicked.connect(lambda _=False, mm=m, d=dinilai: (self.ctx.pilih_mapel(mm),
                                                                  self.ke.emit("rekap" if d else "nilai")))
-            self.tabel.setCellWidget(i, 4, b)
-        self.tabel.setFixedHeight(42 + 40 * max(1, len(mapel)))
-        for j in range(self.tabel.rowCount()):
-            self.tabel.setRowHeight(j, 40)
-        self.baris_angka.addWidget(self._angka("Mapel", len(mapel), "lembar jawab dibuat"))
-        self.baris_angka.addWidget(self._angka("Siswa", jml_siswa, f"Kelas {ident.get('kelas') or '-'}"))
-        self.baris_angka.addWidget(self._angka("Lembar dinilai", total_dinilai, "semua mapel"))
-        self.baris_angka.addWidget(self._angka("Butuh validasi", total_validasi, "periksa, kembar, absen"))
+            self.tabel.setCellWidget(i, 3, b)
+        isi_tinggi_tabel(self.tabel)
+        if not mapel:
+            self.tabel.setRowCount(1)
+            self.tabel.setSpan(0, 0, 1, 4)
+            self.tabel.setItem(0, 0, QTableWidgetItem("Belum ada mapel. Buat lembar jawab dulu."))
+            isi_tinggi_tabel(self.tabel)
+        self.baris_angka.addWidget(self._angka("Berkas baru", tot["baru"], "menunggu di scan_masuk"))
+        self.baris_angka.addWidget(self._angka("Siswa dinilai", tot["dinilai"], f"dari {len(mapel)} mapel"))
+        self.baris_angka.addWidget(self._angka("Perlu dicek", tot["cek"], "jawaban ragu menunggu guru"))
+        self.baris_angka.addWidget(self._angka(
+            "Mapel selesai", f"{len(selesai)} / {len(mapel)}",
+            (", ".join(selesai[:3]) + " sudah lengkap") if selesai else "belum ada yang lengkap"))
+        for k, judul, ket, satuan in [
+            ("cek", "Periksa jawaban", "isian, uraian, dan PG ganda yang ragu", "jawaban"),
+            ("kembar", "Pilih lembar kembar", None, "siswa"),
+            ("validasi", "Validasi tanpa koreksi", None, "lembar"),
+            ("absen", "Perbaiki No. Absen", "kotak absen kosong/ragu", "lembar"),
+        ]:
+            ket = ket if (ket and k in ("cek", "absen")) else (", ".join(di[k]) or "tidak ada")
+            if k == "validasi" and di[k]:
+                ket += " · PG + manual"
+            w = QPushButton()
+            w.setObjectName("barisTindakan")
+            w.setCursor(Qt.PointingHandCursor)
+            w.clicked.connect(lambda _=False, kk=k: self.ke.emit({"cek": "periksa"}.get(kk, kk)))
+            hl = QHBoxLayout(w)
+            hl.setContentsMargins(18, 10, 18, 10)
+            tv = QVBoxLayout()
+            tv.setSpacing(0)
+            t1 = QLabel(f"<b>{judul}</b>")
+            t2 = QLabel(ket)
+            t2.setStyleSheet("color:#4B5565; font-size:12px;")
+            tv.addWidget(t1)
+            tv.addWidget(t2)
+            hl.addLayout(tv, 1)
+            hl.addWidget(chip(f"{tot[k]} {satuan}", "kuning" if tot[k] else "abu"))
+            w.setMinimumHeight(62)
+            self.tindakan.addWidget(w)
+        bb = tombol(f"Nilai {tot['baru']} berkas baru di scan_masuk" if tot["baru"] else "Nilai lembar baru",
+                    lambda: self.ke.emit("nilai"))
+        wrap = QWidget()
+        wl = QVBoxLayout(wrap)
+        wl.setContentsMargins(18, 12, 18, 0)
+        wl.addWidget(bb)
+        self.tindakan.addWidget(wrap)
 
 
 # ---------------------------------------------------------------------------
@@ -111,34 +189,48 @@ class HalIdentitas(Halaman):
         super().__init__(ctx)
         self.v.addWidget(kepala_halaman("Identitas", "Dipakai di kepala lembar jawab dan rekap Excel. "
                                                      "Disimpan di komputer ini saja."))
-        f = QFormLayout()
-        f.setSpacing(10)
-        f.setLabelAlignment(Qt.AlignRight)
         self.isian = {}
+        f = QVBoxLayout()
+        f.setSpacing(14)
         for kunci, judul, contoh in [
-            ("sekolah", "Nama sekolah", "SD Negeri Contoh 01"),
-            ("asesmen", "Nama asesmen", "Asesmen Sumatif Akhir Semester"),
-            ("singkatan_asesmen", "Singkatan asesmen", "ASAS (untuk nama folder)"),
-            ("tahun_pelajaran", "Tahun pelajaran", "2026/2027"),
-            ("guru", "Nama guru", "Nama dan gelar"),
-            ("nip", "NIP", "boleh dikosongkan"),
-            ("kelas", "Kelas", "III A"),
+            ("sekolah", "Nama sekolah", "contoh: SD Negeri Contoh 01"),
+            ("asesmen", "Nama asesmen", "contoh: Asesmen Sumatif Akhir Semester"),
+            ("singkatan_asesmen", "Singkatan asesmen (untuk nama folder)", "contoh: ASAS"),
+            ("tahun_pelajaran", "Tahun pelajaran", "contoh: 2026/2027"),
+            ("guru", "Nama guru", "Nama lengkap beserta gelar"),
+            ("nip", "NIP", "18 digit, kosongkan bila belum ada"),
+            ("kelas", "Kelas", "contoh: III A"),
         ]:
             e = QLineEdit()
             e.setPlaceholderText(contoh)
+            e.setMinimumHeight(40)
             self.isian[kunci] = e
-            f.addRow(judul, e)
-        self.semester = QComboBox()
-        self.semester.addItems(["Ganjil", "Genap"])
-        f.insertRow(4, "Semester", self.semester)
+            if kunci == "tahun_pelajaran":
+                self.semester = QComboBox()
+                self.semester.addItems(["Ganjil", "Genap"])
+                self.semester.setMinimumHeight(40)
+                dua = QHBoxLayout()
+                dua.setSpacing(12)
+                dua.addWidget(kolom(judul, e), 1)
+                dua.addWidget(kolom("Semester", self.semester), 1)
+                f.addLayout(dua)
+            else:
+                f.addWidget(kolom(judul, e))
         self.pesan = Pesan()
         self.lokasi = label("", "kecil")
         tb = QHBoxLayout()
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
         tb.addStretch(1)
-        tb.addWidget(tombol("Buka folder data", lambda: buka(self.ctx.peng.folder_data)))
-        tb.addWidget(tombol("Ganti lokasi folder data...", self.ganti_lokasi))
-        self.v.addWidget(kartu(f, tb, self.pesan, self.lokasi))
+        k = kartu(f, tb, self.pesan, jarak=16, margin=22)
+        k.setMaximumWidth(660)
+        self.v.addWidget(k)
+        lok = QHBoxLayout()
+        lok.addWidget(tombol("Buka folder data", lambda: buka(self.ctx.peng.folder_data)))
+        lok.addWidget(tombol("Ganti lokasi folder data...", self.ganti_lokasi))
+        lok.addStretch(1)
+        k2 = kartu(self.lokasi, lok, margin=16)
+        k2.setMaximumWidth(660)
+        self.v.addWidget(k2)
         self.v.addStretch(1)
 
     def segarkan(self):
@@ -193,64 +285,105 @@ class HalIdentitas(Halaman):
 class HalSiswa(Halaman):
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.sub = label("", "subjudul")
-        self.v.addWidget(kepala_halaman("Siswa", "", [tombol("Impor dari Excel/CSV", self.impor)]))
-        self.v.addWidget(self.sub)
-        self.tabel = QTableWidget(0, 2)
-        self.tabel.setHorizontalHeaderLabels(["No. Absen", "Nama siswa"])
-        self.tabel.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.tabel.verticalHeader().hide()
-        self.tabel.setMinimumHeight(380)
+        self.kepala = kepala_halaman("Siswa", "")
+        self.v.addWidget(self.kepala)
+        self.v.addWidget(baris(tombol("Impor dari Excel/CSV", self.impor)))
+        kartu_siswa = QFrame()
+        kartu_siswa.setObjectName("kartu")
+        kartu_siswa.setMaximumWidth(780)
+        kv = QVBoxLayout(kartu_siswa)
+        kv.setContentsMargins(0, 0, 0, 14)
+        kv.setSpacing(0)
+        kepala = QWidget()
+        kepala.setStyleSheet("background:#F8FAFC; border-top-left-radius:14px; border-top-right-radius:14px;")
+        kh = QHBoxLayout(kepala)
+        kh.setContentsMargins(18, 10, 18, 10)
+        a1 = label("NO. ABSEN", "kecil", wrap=False)
+        a1.setFixedWidth(110)
+        kh.addWidget(a1)
+        kh.addWidget(label("NAMA SISWA", "kecil", wrap=False), 1)
+        kv.addWidget(kepala)
+        self.baris_lay = QVBoxLayout()
+        self.baris_lay.setSpacing(0)
+        kv.addLayout(self.baris_lay)
         tb = QHBoxLayout()
-        tb.addWidget(tombol("+ Tambah siswa", self.tambah))
-        tb.addWidget(tombol("Hapus baris terpilih", self.hapus))
-        tb.addStretch(1)
+        tb.setContentsMargins(18, 12, 18, 0)
+        tb.setSpacing(10)
+        tb.addWidget(tombol("+ Tambah siswa", self.tambah, "garisPutus"))
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
+        tb.addStretch(1)
+        kv.addLayout(tb)
         self.pesan = Pesan()
-        self.v.addWidget(kartu(self.tabel, tb, self.pesan))
+        self.v.addWidget(kartu_siswa)
+        self.v.addWidget(self.pesan)
         self.v.addWidget(label("Nama siswa hanya dipakai di rekap Excel. Lembar jawab dicocokkan lewat No. Absen, "
                                "tidak pernah lewat nama.", "kecil"))
         self.v.addStretch(1)
+        self.baris_siswa: list[tuple[QWidget, QLineEdit, QLineEdit]] = []
 
     def segarkan(self):
         i = self.ctx.peng.identitas
         daftar = self.ctx.siswa()
-        self.sub.setText(f"Kelas {i.get('kelas') or '(isi dulu di Identitas)'} · {len(daftar)} siswa. "
-                         "No. Absen dipakai untuk mencocokkan lembar jawab.")
+        self.kepala.sub.setText(f"Kelas {i.get('kelas') or '(isi dulu di Identitas)'} (dari Identitas) · "
+                                f"{len(daftar)} siswa. No. Absen mengikuti urutan dan dipakai untuk mencocokkan "
+                                "lembar jawab.")
+        self.kepala.sub.setVisible(True)
         self._isi(daftar)
         self.pesan.sembunyi()
 
+    def _baris(self, absen, nama):
+        w = QWidget()
+        w.setStyleSheet("QWidget#barisSiswa { border-bottom: 1px solid #EEF1F5; }")
+        w.setObjectName("barisSiswa")
+        h = QHBoxLayout(w)
+        h.setContentsMargins(18, 8, 18, 8)
+        ea = QLineEdit(f"{absen:02d}" if isinstance(absen, int) else str(absen))
+        ea.setFixedWidth(64)
+        ea.setStyleSheet("border:none; background:transparent; font-weight:600;")
+        ea.setToolTip("No. Absen (boleh diubah bila ada nomor yang dilewati)")
+        sp = QWidget()
+        sp.setFixedWidth(34)
+        en = QLineEdit(nama)
+        en.setMinimumHeight(38)
+        en.setPlaceholderText("Nama siswa")
+        hb = tombol("Hapus", nama="hapusTeks")
+        hb.clicked.connect(lambda _=False, ww=w: self._hapus(ww))
+        h.addWidget(ea)
+        h.addWidget(sp)
+        h.addWidget(en, 1)
+        h.addSpacing(24)
+        h.addWidget(hb)
+        self.baris_lay.addWidget(w)
+        self.baris_siswa.append((w, ea, en))
+        return en
+
     def _isi(self, daftar):
-        self.tabel.setRowCount(len(daftar))
-        for r, d in enumerate(daftar):
-            self.tabel.setItem(r, 0, QTableWidgetItem(str(d["absen"])))
-            self.tabel.setItem(r, 1, QTableWidgetItem(d["nama"]))
+        for w, _, _ in self.baris_siswa:
+            w.deleteLater()
+        self.baris_siswa = []
+        for d in daftar:
+            self._baris(d["absen"], d["nama"])
+
+    def _hapus(self, w):
+        self.baris_siswa = [b for b in self.baris_siswa if b[0] is not w]
+        w.deleteLater()
 
     def tambah(self):
-        r = self.tabel.rowCount()
         terbesar = 0
-        for i in range(r):
+        for _, ea, _ in self.baris_siswa:
             try:
-                terbesar = max(terbesar, int(self.tabel.item(i, 0).text()))
-            except (AttributeError, ValueError):
+                terbesar = max(terbesar, int(ea.text()))
+            except ValueError:
                 pass
-        self.tabel.insertRow(r)
-        self.tabel.setItem(r, 0, QTableWidgetItem(str(terbesar + 1)))
-        self.tabel.setItem(r, 1, QTableWidgetItem(""))
-        self.tabel.editItem(self.tabel.item(r, 1))
-
-    def hapus(self):
-        for r in sorted({i.row() for i in self.tabel.selectedIndexes()}, reverse=True):
-            self.tabel.removeRow(r)
+        self._baris(terbesar + 1, "").setFocus()
 
     def simpan(self):
         if not self.ctx.identitas_lengkap():
             self.pesan.tampil("Isi Identitas (kelas dan tahun pelajaran) dulu.", "galat")
             return
         daftar, dipakai = [], set()
-        for r in range(self.tabel.rowCount()):
-            a = (self.tabel.item(r, 0).text() if self.tabel.item(r, 0) else "").strip()
-            n = (self.tabel.item(r, 1).text() if self.tabel.item(r, 1) else "").strip()
+        for r, (_, ea, en) in enumerate(self.baris_siswa):
+            a, n = ea.text().strip(), en.text().strip()
             if not a and not n:
                 continue
             try:

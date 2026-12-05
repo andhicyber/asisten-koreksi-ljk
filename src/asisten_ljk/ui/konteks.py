@@ -71,6 +71,36 @@ class Konteks(QObject):
         self.tutup_semua()
         self.berubah.emit()
 
+    # -- berkas baru di 2_scan_masuk --
+    def berkas_baru(self, nama: str) -> list[Path]:
+        """File di 2_scan_masuk mapel ini yang belum pernah dinilai (mis. disimpan langsung oleh scanner)."""
+        from ..baca import EKSTENSI
+        from ..proses import sidik_berkas
+
+        u = self.ujian(nama)
+        if u is None:
+            return []
+        folder = u.folder / "2_scan_masuk"
+        if not folder.exists():
+            return []
+        if not hasattr(self, "_sidik"):
+            self._sidik: dict[tuple, str] = {}
+        hasil = []
+        for p in sorted(folder.iterdir()):
+            if not p.is_file() or p.suffix.lower() not in EKSTENSI:
+                continue
+            st = p.stat()
+            k = (str(p), st.st_size, st.st_mtime)
+            if k not in self._sidik:
+                try:
+                    self._sidik[k] = sidik_berkas(p)
+                except OSError:
+                    continue
+            sid = self._sidik[k]
+            if not u.ada_sidik(f"{sid[:20]}-0"):
+                hasil.append(p)
+        return hasil
+
     # -- siswa --
     def siswa(self) -> list[dict]:
         return modul_siswa.muat(self.folder_kelas)

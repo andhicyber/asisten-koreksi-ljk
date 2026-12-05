@@ -4,11 +4,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QPlainTextEdit
+from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QVBoxLayout)
 
 from .. import NAMA_APLIKASI, PEMBUAT_ASLI, __version__
 from ..ai import PENYEDIA
-from .gaya import Pesan, buka, info, kartu, kepala_halaman, label, tombol
+from .gaya import Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, tombol
 from .hal_dasar import Halaman
 from .pekerja import PekerjaTesAI
 
@@ -23,8 +24,10 @@ class HalAI(Halaman):
             "Hasilnya selalu usulan yang ditinjau guru. PG, No. Absen, dan tanda koreksi guru tetap dibaca tanpa AI."))
         self.pilih = QComboBox()
         for k, p in PENYEDIA.items():
-            self.pilih.addItem(p["nama"] if k == "none" else f"{p['nama']}  ·  {p['jenis']}", k)
+            self.pilih.addItem(p["nama"], k)
         self.pilih.currentIndexChanged.connect(self._ganti)
+        self.pilih.setMinimumHeight(42)
+        self.chip = chip("", "abu")
         self.catatan = label("", "kecil")
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
@@ -32,13 +35,11 @@ class HalAI(Halaman):
         self.alamat = QLineEdit()
         self.model = QLineEdit()
         self.ket_model = label("", "kecil")
-        self.f = QFormLayout()
-        self.f.addRow("Penyedia AI aktif", self.pilih)
-        self.f.addRow("", self.catatan)
-        self.f.addRow("API key", self.key)
-        self.f.addRow("Alamat server", self.alamat)
-        self.f.addRow("Model", self.model)
-        self.f.addRow("", self.ket_model)
+        for e in (self.key, self.alamat, self.model):
+            e.setMinimumHeight(40)
+        self.k_key = kolom("API key", self.key)
+        self.k_alamat = kolom("Alamat server", self.alamat)
+        self.k_model = kolom("Model", self.model)
         self.privasi = Pesan()
         self.pesan = Pesan()
         tb = QHBoxLayout()
@@ -46,7 +47,10 @@ class HalAI(Halaman):
         tb.addWidget(self.b_tes)
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
         tb.addStretch(1)
-        self.v.addWidget(kartu(self.f, self.privasi, tb, self.pesan))
+        k = kartu(kolom("Penyedia AI aktif", self.pilih), baris(self.chip), self.catatan, self.k_key, self.k_alamat,
+                  self.k_model, self.ket_model, self.privasi, tb, self.pesan, jarak=12, margin=20)
+        k.setMaximumWidth(720)
+        self.v.addWidget(k)
         self.v.addStretch(1)
         self.pekerja = None
 
@@ -71,12 +75,10 @@ class HalAI(Halaman):
         self.ket_model.setText(f"Pilih model yang bisa membaca gambar (vision). Nama model bisa dilihat di {p['situs']}."
                                if p["situs"] else "")
         tanpa = k == "none"
-        for w, tampil in ((self.key, p["key"]), (self.alamat, not tanpa), (self.model, not tanpa),
+        self.chip.setText(p["nama"] if tanpa else f"{p['jenis']}")
+        for w, tampil in ((self.k_key, p["key"]), (self.k_alamat, not tanpa), (self.k_model, not tanpa),
                           (self.ket_model, not tanpa)):
             w.setVisible(tampil)
-            lbl = self.f.labelForField(w)
-            if lbl:
-                lbl.setVisible(tampil)
         self.b_tes.setEnabled(not tanpa)
         if not tanpa and not p["lokal"]:
             self.privasi.tampil("Penyedia online: potongan gambar kotak jawaban (tanpa nama dan No. Absen) dikirim "
@@ -140,16 +142,45 @@ class HalTentang(Halaman):
         super().__init__(ctx)
         self.v.addWidget(kepala_halaman("Tentang aplikasi"))
         nama = ", ".join(PEMBUAT_ASLI[:-1]) + ", dan " + PEMBUAT_ASLI[-1]
-        teks = (f"<span style='font-size:22px;font-weight:700'>{NAMA_APLIKASI}</span><br>"
-                f"Versi {__version__} · Aplikasi gratis untuk guru SD<br><br>"
-                f"<b>DIBUAT OLEH</b><br>{'<br>'.join(PEMBUAT_ASLI)}<br><br>"
-                "<b>LISENSI</b><br>GNU GPL versi 3 dengan syarat tambahan pasal 7(b). Boleh dipakai, disalin, diubah, "
-                "dan dibagikan ulang secara gratis.<br><br>"
-                f"Syarat tambahan: nama pembuat ({nama}) di layar ini dan di berkas LICENSE serta AUTHORS wajib "
-                "dipertahankan pada setiap salinan atau versi yang diubah. Versi yang diubah boleh menambahkan nama "
-                "pengubah, tetapi tidak boleh menghapus atau mengganti nama pembuat asli.<br><br>"
-                "Semua lembar dibaca dan dinilai di komputer ini. Data hanya keluar dari komputer bila guru "
-                "memilih penyedia AI online di Pengaturan AI.")
+        logo = QLabel()
+        from ..lembar import ASET
+
+        if (ASET / "ikon.png").exists():
+            from PySide6.QtCore import Qt
+            from PySide6.QtGui import QPixmap
+
+            logo.setPixmap(QPixmap(str(ASET / "ikon.png")).scaled(52, 52, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        judul = label(f"<span style='font-size:22px;font-weight:700'>{NAMA_APLIKASI}</span><br>"
+                      f"<span style='color:#4B5565'>Versi {__version__} · Aplikasi gratis untuk guru SD</span>", wrap=False)
+        oleh = QFrame()
+        oleh.setObjectName("kotakInfo")
+        ov = QVBoxLayout(oleh)
+        ov.setContentsMargins(16, 14, 16, 14)
+        ov.addWidget(label("<b>DIBUAT OLEH</b>", "kecil"))
+        ov.addWidget(label("<ul style='margin:0; -qt-list-indent:1'>" +
+                           "".join(f"<li>{n}</li>" for n in PEMBUAT_ASLI) + "</ul>"))
+        lis = QFrame()
+        lis.setObjectName("kotakInfo")
+        lv = QVBoxLayout(lis)
+        lv.setContentsMargins(16, 14, 16, 14)
+        lv.addWidget(label("<b>LISENSI</b>", "kecil"))
+        lv.addWidget(label("GNU GPL versi 3 dengan syarat tambahan pasal 7(b). Boleh dipakai, disalin, diubah, dan "
+                           "dibagikan ulang secara gratis."))
+        lv.addStretch(1)
+        dua = QHBoxLayout()
+        dua.setSpacing(16)
+        dua.addWidget(oleh, 1)
+        dua.addWidget(lis, 1)
+        syarat = QFrame()
+        syarat.setObjectName("peringatan")
+        sv = QVBoxLayout(syarat)
+        sv.setContentsMargins(16, 12, 16, 12)
+        sv.addWidget(label(f"Syarat tambahan: nama pembuat ({nama}) di layar ini dan di berkas LICENSE serta AUTHORS "
+                           "wajib dipertahankan pada setiap salinan atau versi yang diubah. Versi yang diubah boleh "
+                           "menambahkan nama pengubah, tetapi tidak boleh menghapus atau mengganti nama pembuat asli."))
+        berkas = label("Berkas di folder program: <b>LICENSE</b> (teks GPL-3.0 dan syarat tambahan), <b>AUTHORS</b> "
+                       "(daftar pembuat). Semua lembar dibaca dan dinilai di komputer ini; data hanya keluar dari "
+                       "komputer bila guru memilih penyedia AI online di Pengaturan AI.", "kecil")
         tb = QHBoxLayout()
         tb.addWidget(tombol("Buka berkas lisensi", self.lisensi))
         tb.addWidget(tombol("Buka AUTHORS", lambda: self._buka("AUTHORS")))
@@ -159,7 +190,9 @@ class HalTentang(Halaman):
 
             tb.addWidget(tombol("Cek versi baru", lambda: QDesktopServices.openUrl(QUrl(URL_RILIS))))
         tb.addStretch(1)
-        self.v.addWidget(kartu(label(teks), tb))
+        k = kartu(baris(logo, judul, jarak=14), dua, syarat, berkas, tb, jarak=16, margin=24)
+        k.setMaximumWidth(860)
+        self.v.addWidget(k)
         self.v.addStretch(1)
 
     def _buka(self, nama):

@@ -30,6 +30,7 @@ class Ringkasan:
     scan_dobel: int = 0
     per_ujian: dict = field(default_factory=dict)   # folder -> jumlah lembar baru
     galat_ai: int = 0
+    dilewati: int = 0
     pesan: list = field(default_factory=list)
     ujian: list = field(default_factory=list)       # Ujian yang mendapat lembar baru
 
@@ -88,8 +89,9 @@ class Penilai:
         return None
 
     # -- impor --
-    def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None
-              ) -> Ringkasan:
+    def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None,
+              absen: set[int] | None = None) -> Ringkasan:
+        """absen: bila diisi, hanya lembar dengan No. Absen ini yang dinilai; lainnya dilewati (tetap 'baru')."""
         rk = Ringkasan(berkas=len(berkas))
         calon = [target] if target else [Ujian(f) for f in self.katalog.semua()]
         for u in calon:
@@ -144,6 +146,9 @@ class Penilai:
                 tmpl = self.templat(u, versi)
                 halaman = baca.Halaman(k.lurus, tmpl[hal - 1], L["halaman"][str(hal)])
                 bacaan = baca.baca_isi_halaman(halaman, L["susunan"].get("opsi", "ABCD"))
+                if absen is not None and bacaan.get("no_absen") not in absen:
+                    rk.dilewati += 1
+                    continue
                 from .nilai import kekuatan_tanda_guru
 
                 lid = u.tambah_lembar(

@@ -54,14 +54,24 @@ class Jendela(QMainWindow):
         # -- menu samping --
         sisi = QFrame()
         sisi.setObjectName("sisi")
-        sisi.setFixedWidth(240)
+        sisi.setFixedWidth(250)
         sv = QVBoxLayout(sisi)
         sv.setContentsMargins(14, 20, 14, 16)
         sv.setSpacing(4)
+        kepala = QHBoxLayout()
+        kepala.setSpacing(10)
+        logo = QLabel()
+        if (ASET / "ikon.png").exists():
+            from PySide6.QtGui import QPixmap
+
+            logo.setPixmap(QPixmap(str(ASET / "ikon.png")).scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        logo.setFixedSize(30, 30)
+        kepala.addWidget(logo, 0, Qt.AlignTop)
         nm = QLabel(NAMA_APLIKASI)
         nm.setObjectName("namaApp")
         nm.setWordWrap(True)
-        sv.addWidget(nm)
+        kepala.addWidget(nm, 1)
+        sv.addLayout(kepala)
         self.sub_app = QLabel("")
         self.sub_app.setWordWrap(True)
         self.sub_app.setStyleSheet("font-size:12px; margin-bottom:14px;")
@@ -72,7 +82,7 @@ class Jendela(QMainWindow):
         self.lencana: dict[str, QLabel] = {}
         for kunci, teks, kelas in MENU:
             if kelas is None:
-                b = QPushButton(teks + "  ▾")
+                b = QPushButton(teks + "   ⌃")
                 b.setObjectName("menu")
                 b.setCursor(Qt.PointingHandCursor)
                 b.clicked.connect(self._lipat)
@@ -80,7 +90,7 @@ class Jendela(QMainWindow):
                 sv.addWidget(b)
                 continue
             anak = kunci in ANAK_VALIDASI
-            b = QPushButton(teks.replace("&", "&&"))
+            b = QPushButton(("•  " if anak else "") + teks.replace("&", "&&"))
             b.setObjectName("submenu" if anak else "menu")
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
@@ -116,7 +126,7 @@ class Jendela(QMainWindow):
         garis.setStyleSheet("background:#24335F;")
         sv.addWidget(garis)
         kaki = QLabel(f"<b style='color:white'>{NAMA_APLIKASI} v{__version__}</b><br>"
-                      f"oleh {', '.join(PEMBUAT_ASLI)} · <a href='#' style='color:#93B4FF'>Tentang</a>")
+                      f"oleh {', '.join(PEMBUAT_ASLI)} · <a href='#' style='color:#C9D2E6;text-decoration:none'>Tentang</a>")
         kaki.setWordWrap(True)
         kaki.setStyleSheet("font-size:12px;")
         kaki.linkActivated.connect(lambda _: self.ke("tentang"))
@@ -133,7 +143,7 @@ class Jendela(QMainWindow):
         self.terlipat = not self.terlipat
         for k in ANAK_VALIDASI:
             self.tombol[k]._baris.setVisible(not self.terlipat)
-        self.b_grup.setText("Butuh Validasi  " + ("▸" if self.terlipat else "▾"))
+        self.b_grup.setText("Butuh Validasi   " + ("⌄" if self.terlipat else "⌃"))
 
     def ke(self, kunci: str):
         hal = self.halaman.get(kunci)
