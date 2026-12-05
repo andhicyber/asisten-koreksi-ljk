@@ -32,7 +32,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 MinVersion=10.0
 
 [Languages]
-Name: "indonesian"; MessagesFile: "compiler:Languages\Indonesian.isl"
+Name: "indonesian"; MessagesFile: "Indonesian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
