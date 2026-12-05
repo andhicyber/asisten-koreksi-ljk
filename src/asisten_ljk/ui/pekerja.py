@@ -1,0 +1,85 @@
+"""Pekerjaan berat (menilai, AI) di thread terpisah agar jendela tidak macet."""
+from __future__ import annotations
+
+import traceback
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Signal
+
+from ..ai import KlienAI
+from ..data import Ujian
+from ..excel import buat_rekap
+from ..konfigurasi import Pengaturan
+from ..nilai import hitung
+from ..proses import Penilai, Ringkasan
+from .. import siswa as modul_siswa
+
+
+class PekerjaNilai(QThread):
+    kemajuan = Signal(int, str)
+    selesai = Signal(object)
+    gagal = Signal(str)
+
+    def __init__(self, peng: Pengaturan, berkas: list[Path], folder_target: Path | None, mode: str | None,
+                 folder_kelas: Path, nilai_ulang: bool = False):
+        super().__init__()
+        self.peng, self.berkas, self.folder_target = peng, berkas, folder_target
+        self.mode, self.folder_kelas, self.nilai_ulang = mode, folder_kelas, nilai_ulang
+
+    def run(self):
+        penilai = None
+        target = None
+        try:
+            penilai = Penilai(self.peng, lambda p, t: self.kemajuan.emit(p, t))
+            target = Ujian(self.folder_target) if self.folder_target else None
+            if target and self.mode:
+                target.set_meta("mode", self.mode)
+            if self.berkas:
+                rk = penilai.impor(self.berkas, target=target,
+                                   folder_tidak_dikenali=self.folder_kelas / "tidak_dikenali")
+            else:
+                rk = Ringkasan()
+            daftar = list(rk.ujian)
+            if self.nilai_ulang and target and all(u.ujian_id != target.ujian_id for u in daftar):
+                daftar.append(target)
+            hasil = []
+            klien = KlienAI(self.peng.ai)
+            for u in daftar:
+                if self.mode and u.mode != self.mode:
+                    u.set_meta("mode", self.mode)
+                if u.mode == "semua" and klien.aktif:
+                    rk.galat_ai += penilai.baca_ai(u, klien)
+                self.kemajuan.emit(92, f"Menulis rekap Excel ({u.mapel})...")
+                nama = modul_siswa.peta_nama(u.folder.parent)
+                xl = buat_rekap(u, nama)
+                u.cadangkan(self.peng.folder_data / "cadangan")
+                r = hitung(u)
+                hasil.append({"mapel": u.mapel, "folder": str(u.folder), "excel": str(xl),
+                              "siswa": len([s for s in r.siswa.values() if s.skor.get("total") is not None]),
+                              "kembar": len(r.kembar), "absen": len(r.absen_ragu),
+                              "tanpa_koreksi": len(set(r.tanpa_koreksi)), "cek": len(r.cek),
+                              "kunci_kurang": r.kunci_kurang, "mode": u.mode})
+            self.kemajuan.emit(100, "Selesai")
+            self.selesai.emit({"ringkasan": rk, "hasil": hasil})
+        except Exception as e:  # noqa: BLE001
+            self.gagal.emit(f"{e}\n\n{traceback.format_exc(limit=3)}")
+        finally:
+            if penilai:
+                penilai.tutup()
+            if target:
+                target.tutup()
+
+
+class PekerjaTesAI(QThread):
+    selesai = Signal(bool, str)
+
+    def __init__(self, pengaturan_ai: dict):
+        super().__init__()
+        self.p = pengaturan_ai
+
+    def run(self):
+        try:
+            teks = KlienAI(self.p).tes()
+            self.selesai.emit(True, teks)
+        except Exception as e:  # noqa: BLE001
+            self.selesai.emit(False, str(e))

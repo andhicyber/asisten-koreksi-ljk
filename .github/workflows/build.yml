@@ -1,0 +1,109 @@
+# Uji otomatis dan pembuatan installer Windows + Linux.
+# Setiap push: uji. Tag v* (misalnya v1.0.0): buat installer dan terbitkan di halaman Releases.
+name: Uji dan buat installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  uji:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang pustaka sistem Qt
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Pasang dependensi
+        run: pip install -e . pytest
+      - name: Jalankan uji
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -q
+
+  windows:
+    needs: uji
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: pip install . pyinstaller
+      - name: PyInstaller
+        run: pyinstaller --noconfirm packaging/asisten-koreksi-ljk.spec
+      - name: Uji mandiri hasil build
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\AsistenKoreksiLJK\AsistenKoreksiLJK.exe -ArgumentList "--uji-mandiri" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "uji mandiri gagal: $($p.ExitCode)" }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $versi = python -c "import asisten_ljk; print(asisten_ljk.__version__)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersi=$versi" packaging\windows\asisten-koreksi-ljk.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: dist/*Setup.exe
+
+  linux:
+    needs: uji
+    runs-on: ubuntu-22.04   # glibc 2.35 agar jalan di Ubuntu 22.04+, Mint 21+, Debian 12+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang pustaka sistem
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 libxcb-cursor0 libfuse2
+      - name: Pasang dependensi
+        run: pip install . pyinstaller
+      - name: PyInstaller
+        run: pyinstaller --noconfirm packaging/asisten-koreksi-ljk.spec
+      - name: Uji mandiri hasil build
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: dist/AsistenKoreksiLJK/asisten-koreksi-ljk --uji-mandiri
+      - name: Ambil appimagetool
+        run: |
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+      - name: Buat .deb, AppImage, tar.gz
+        env:
+          APPIMAGETOOL: ./appimagetool
+        run: packaging/linux/buat_paket.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+            dist/*.tar.gz
+
+  rilis:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: hasil
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: hasil/*
+          body: |
+            Asisten Koreksi LJK ${{ github.ref_name }}, dibuat oleh Andhi, Nurul, dan Fitri.
+            - Windows 10/11 (64-bit): unduh berkas `...-Windows-Setup.exe`, lalu jalankan.
+            - Ubuntu / Linux Mint / Debian: unduh berkas `.deb`, klik dua kali untuk memasang.
+            - Linux lain: unduh `.AppImage`, beri izin jalankan, lalu klik dua kali.

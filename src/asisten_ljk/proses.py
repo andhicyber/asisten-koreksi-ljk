@@ -1,0 +1,316 @@
+"""Alur menilai: impor scan -> kenali -> baca -> rapikan -> (AI) -> rekap.
+
+Dipakai oleh tampilan (di thread terpisah) dan bisa diuji tanpa tampilan.
+"""
+from __future__ import annotations
+
+import hashlib
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import cv2
+import numpy as np
+
+from . import baca
+from .data import Katalog, Ujian, _nama_bebas
+from .konfigurasi import Pengaturan
+
+Laporan = Callable[[int, str], None]
+
+
+@dataclass
+class Ringkasan:
+    berkas: int = 0
+    halaman: int = 0
+    terbaca: int = 0
+    dobel_berkas: int = 0
+    tidak_dikenali: int = 0
+    scan_dobel: int = 0
+    per_ujian: dict = field(default_factory=dict)   # folder -> jumlah lembar baru
+    galat_ai: int = 0
+    pesan: list = field(default_factory=list)
+    ujian: list = field(default_factory=list)       # Ujian yang mendapat lembar baru
+
+
+def sidik_berkas(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for blok in iter(lambda: f.read(1 << 20), b""):
+            h.update(blok)
+    return h.hexdigest()
+
+
+class Penilai:
+    def __init__(self, peng: Pengaturan, laporan: Laporan | None = None):
+        self.peng = peng
+        self.laporan = laporan or (lambda p, t: None)
+        self.katalog = Katalog(peng.folder_data)
+        self._ujian: dict[str, Ujian] = {}
+        self._templat: dict[tuple, list[np.ndarray]] = {}
+
+    # -- bantuan --
+    def ujian_dari_id(self, ujian_id: str) -> Ujian | None:
+        if ujian_id in self._ujian:
+            return self._ujian[ujian_id]
+        folder = self.katalog.cari(ujian_id)
+        if folder is None:
+            return None
+        u = Ujian(folder)
+        self._ujian[ujian_id] = u
+        return u
+
+    def templat(self, u: Ujian, versi: int) -> list[np.ndarray]:
+        kunci = (u.ujian_id, versi)
+        if kunci not in self._templat:
+            self._templat[kunci] = baca.render_templat(u.pdf(versi))
+        return self._templat[kunci]
+
+    def tutup(self):
+        for u in self._ujian.values():
+            u.tutup()
+        self._ujian.clear()
+
+    def _tebak_tanpa_qr(self, k: baca.Kenal, calon: list[Ujian]) -> tuple[Ujian, int] | None:
+        """QR tidak terbaca: cocokkan dengan templat ujian yang mungkin."""
+        skor = []
+        for u in calon:
+            for v in u.daftar_versi():
+                t = self.templat(u, v)
+                if k.hal and k.hal <= len(t):
+                    skor.append((baca.kemiripan_templat(k.lurus, t[k.hal - 1]), u, v))
+        if not skor:
+            return None
+        skor.sort(key=lambda x: -x[0])
+        if skor[0][0] >= 0.75 and (len(skor) == 1 or skor[0][0] - skor[1][0] >= 0.04):
+            return skor[0][1], skor[0][2]
+        return None
+
+    # -- impor --
+    def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None
+              ) -> Ringkasan:
+        rk = Ringkasan(berkas=len(berkas))
+        calon = [target] if target else [Ujian(f) for f in self.katalog.semua()]
+        for u in calon:
+            self._ujian.setdefault(u.ujian_id, u)
+        tersentuh: dict[str, Ujian] = {}
+        for i, path in enumerate(berkas):
+            path = Path(path)
+            self.laporan(int(5 + 55 * i / max(1, len(berkas))), f"Meluruskan lembar dan membaca QR ({i + 1}/{len(berkas)})...")
+            try:
+                sidik = sidik_berkas(path)
+                gambar_list = baca.muat_gambar(path)
+            except (OSError, ValueError) as e:
+                rk.pesan.append(f"{path.name}: {e}")
+                rk.tidak_dikenali += 1
+                continue
+            sudah_disalin: dict[str, str] = {}
+            for idx, gray in enumerate(gambar_list):
+                rk.halaman += 1
+                sid = f"{sidik[:20]}-{idx}"
+                if any(u.ada_sidik(sid) for u in self._ujian.values()):
+                    rk.dobel_berkas += 1
+                    continue
+                k = baca.kenali(gray)
+                u, versi = None, None
+                if k.qr:
+                    u = self.ujian_dari_id(k.qr[0])
+                    versi = k.qr[1]
+                    if u and target and u.ujian_id != target.ujian_id:
+                        rk.pesan.append(f"{path.name} hal. {idx + 1}: lembar mapel {u.mapel}, bukan {target.mapel}")
+                if u is None and k.berhasil:
+                    tebak = self._tebak_tanpa_qr(k, [x for x in calon if x.daftar_versi()])
+                    if tebak:
+                        u, versi = tebak
+                if u is None or not k.berhasil or versi not in u.daftar_versi():
+                    rk.tidak_dikenali += 1
+                    tujuan = (target.folder / "4_cek_gagal_scan" / "tidak_terbaca") if target else folder_tidak_dikenali
+                    if tujuan:
+                        tujuan.mkdir(parents=True, exist_ok=True)
+                        nama = path.stem + (f"_hal{idx + 1}" if len(gambar_list) > 1 else "") + ".jpg"
+                        baca.simpan_jpg(_nama_bebas(tujuan / nama), gray)
+                    if target:
+                        target.tambah_lembar(berkas_asli=path.name, halaman_berkas=idx, sidik=sid,
+                                             status="tidak_terbaca",
+                                             pelurusan=k.pesan or "QR tidak terbaca")
+                    continue
+                if u.ujian_id not in sudah_disalin:
+                    sudah_disalin[u.ujian_id] = self._salin_asli(u, path, sidik)
+                L = u.layout(versi)
+                hal = k.hal
+                if k.qr and k.qr[2] != hal:
+                    rk.pesan.append(f"{path.name}: halaman QR ({k.qr[2]}) beda dengan penanda ({hal})")
+                tmpl = self.templat(u, versi)
+                halaman = baca.Halaman(k.lurus, tmpl[hal - 1], L["halaman"][str(hal)])
+                bacaan = baca.baca_isi_halaman(halaman, L["susunan"].get("opsi", "ABCD"))
+                from .nilai import kekuatan_tanda_guru
+
+                lid = u.tambah_lembar(
+                    berkas_asli=sudah_disalin[u.ujian_id], halaman_berkas=idx, sidik=sid, versi=versi, hal=hal,
+                    absen=bacaan.get("no_absen"), absen_status=bacaan.get("absen_status"),
+                    bacaan=bacaan, tanda_guru=kekuatan_tanda_guru(bacaan),
+                    pelurusan=f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {'ya' if k.qr else 'tidak (dicocokkan)'}")
+                rel = Path("3_terbaca") / f"lembar_{lid}.jpg"
+                baca.simpan_jpg(u.folder / rel, k.lurus)
+                u.ubah_lembar(lid, berkas_lurus=str(rel))
+                rk.terbaca += 1
+                rk.per_ujian[str(u.folder)] = rk.per_ujian.get(str(u.folder), 0) + 1
+                tersentuh[u.ujian_id] = u
+        for n, u in enumerate(tersentuh.values()):
+            self.laporan(62, f"Memasangkan halaman dan memeriksa scan dobel ({u.mapel})...")
+            rk.scan_dobel += pisah_scan_dobel(u)
+            rapikan_nama(u)
+        rk.ujian = list(tersentuh.values())
+        return rk
+
+    def _salin_asli(self, u: Ujian, path: Path, sidik: str) -> str:
+        folder = u.folder / "2_scan_masuk"
+        tujuan = folder / path.name
+        if tujuan.exists():
+            if sidik_berkas(tujuan) == sidik:
+                return tujuan.name
+            tujuan = _nama_bebas(tujuan)
+        if path.resolve() != tujuan.resolve():
+            shutil.copy2(path, tujuan)
+        return tujuan.name
+
+    # -- AI --
+    def baca_ai(self, u: Ujian, klien, absen: set[int] | None = None) -> int:
+        """Isi cache AI untuk kotak isian/uraian yang berisi tulisan. Hasil: jumlah galat."""
+        from .nilai import kunci_ai
+
+        kunci = u.kunci()
+        tugas = []
+        for l in u.lembar("aktif"):
+            if absen and u.absen_lembar(l) not in absen:
+                continue
+            b = l["bacaan"]
+            for jenis in ("isian", "uraian"):
+                for no, v in b.get(jenis, {}).items():
+                    if not baca.ada_tulisan(v.get("tulisan", 0)):
+                        continue
+                    k = kunci_ai(l["id"], jenis, no)
+                    lama = u.ai_cache(k)
+                    pedoman = kunci.get("uraian", {}).get(no, "") if jenis == "uraian" else ""
+                    if lama and not lama.get("galat") and lama.get("model") == klien.tanda() and \
+                            lama.get("pedoman", "") == pedoman:
+                        continue
+                    tugas.append((l, jenis, no, k, pedoman))
+        galat = 0
+        cache_gambar: dict[int, tuple] = {}
+        for i, (l, jenis, no, k, pedoman) in enumerate(tugas):
+            self.laporan(65 + int(25 * i / max(1, len(tugas))),
+                         f"Membaca tulisan tangan ({klien.info['nama']}) {i + 1}/{len(tugas)}...")
+            if l["id"] not in cache_gambar:
+                img = baca.baca_jpg(u.folder / l["berkas_lurus"])
+                L = u.layout(l["versi"])["halaman"][str(l["hal"])]
+                cache_gambar = {l["id"]: (img, L)}
+            img, L = cache_gambar[l["id"]]
+            rect = L[jenis][no]["kotak"]
+            potong = img[int(rect[1] * baca.SKALA):int((rect[1] + rect[3]) * baca.SKALA),
+                         int(rect[0] * baca.SKALA):int((rect[0] + rect[2]) * baca.SKALA)]
+            try:
+                hasil = klien.baca_isian(potong) if jenis == "isian" else klien.baca_uraian(potong, pedoman)
+                hasil["pedoman"] = pedoman
+            except Exception as e:  # noqa: BLE001 - galat AI dicatat, penilaian lanjut
+                hasil = {"galat": str(e), "model": klien.tanda()}
+                galat += 1
+            u.set_ai_cache(k, hasil)
+        return galat
+
+
+def _peta_tinta(u: Ujian, l: dict, tmpl_cache: dict) -> np.ndarray | None:
+    path = u.folder / (l["berkas_lurus"] or "")
+    if not l["berkas_lurus"] or not path.exists():
+        return None
+    img = baca.baca_jpg(path)
+    kunci = (l["versi"], l["hal"])
+    if kunci not in tmpl_cache:
+        tmpl_cache[kunci] = cv2.erode(baca.render_templat(u.pdf(l["versi"]))[l["hal"] - 1], np.ones((5, 5), np.uint8))
+    t = tmpl_cache[kunci]
+    if t.shape != img.shape:
+        return None
+    tinta = ((t.astype(np.int16) - img.astype(np.int16)) >= baca.TINTA_PENSIL).astype(np.float32)
+    kecil = cv2.resize(cv2.GaussianBlur(tinta, (9, 9), 0), None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+    return kecil
+
+
+def _korelasi(a: np.ndarray, b: np.ndarray) -> float:
+    a = a - a.mean()
+    b = b - b.mean()
+    d = float(np.sqrt((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum() / d) if d else 0.0
+
+
+def pisah_scan_dobel(u: Ujian) -> int:
+    """Kertas yang sama dipindai dua kali: simpan satu, pindahkan sisanya.
+
+    Mode manual: simpan lembar dengan tanda guru terbanyak (sesudah dikoreksi).
+    Mode lain: simpan lembar terbaru. Kertas berbeda tetap kembar untuk guru.
+    """
+    kelompok: dict[tuple, list[dict]] = {}
+    for l in u.lembar("aktif"):
+        a = u.absen_lembar(l)
+        if a is not None:
+            kelompok.setdefault((a, l["hal"]), []).append(l)
+    dipindah = 0
+    tmpl_cache: dict = {}
+    for (absen, hal), daftar in kelompok.items():
+        if len(daftar) < 2:
+            continue
+        peta = {l["id"]: _peta_tinta(u, l, tmpl_cache) for l in daftar}
+        if any(p is None for p in peta.values()):
+            continue
+        ids = [l["id"] for l in daftar]
+        sama = all(_korelasi(peta[ids[0]], peta[j]) >= 0.80 for j in ids[1:])
+        if not sama:
+            continue
+        if u.mode == "manual":
+            simpan = max(daftar, key=lambda l: (l["tanda_guru"] or 0, l["id"]))
+        else:
+            simpan = max(daftar, key=lambda l: l["id"])
+        for l in daftar:
+            if l["id"] != simpan["id"]:
+                u.pindahkan_lembar(l["id"], "scan_dobel", "kembar")
+                u.catat("Scan dobel (otomatis)", absen, f"Halaman {hal}", "kertas sama dipindai ulang", "-",
+                        f"Lembar {simpan['berkas_asli']} dipakai, salinan lain ke 4_cek_gagal_scan/kembar")
+                dipindah += 1
+    return dipindah
+
+
+def rapikan_nama(u: Ujian) -> None:
+    """Beri nama gambar lurus menurut No. Absen: absen05_hal1.jpg."""
+    aktif = u.lembar("aktif")
+    hitung: dict[tuple, int] = {}
+    for l in aktif:
+        a = u.absen_lembar(l)
+        hitung[(a, l["hal"])] = hitung.get((a, l["hal"]), 0) + 1
+    urut: dict[tuple, int] = {}
+    rencana = []
+    for l in aktif:
+        if not l["berkas_lurus"]:
+            continue
+        a = u.absen_lembar(l)
+        kunci = (a, l["hal"])
+        if a is None:
+            nama = f"tanpa_absen_{l['id']}_hal{l['hal']}.jpg"
+        elif hitung[kunci] > 1:
+            urut[kunci] = urut.get(kunci, 0) + 1
+            nama = f"absen{a:02d}_hal{l['hal']}_kembar{urut[kunci]}.jpg"
+        else:
+            nama = f"absen{a:02d}_hal{l['hal']}.jpg"
+        rencana.append((l, Path("3_terbaca") / nama))
+    # Dua tahap agar nama yang bertukar tidak saling menimpa.
+    sementara = []
+    for l, baru in rencana:
+        lama = u.folder / l["berkas_lurus"]
+        if Path(l["berkas_lurus"]) == baru or not lama.exists():
+            continue
+        tmp = lama.with_name(f".pindah_{l['id']}.jpg")
+        lama.rename(tmp)
+        sementara.append((l, tmp, baru))
+    for l, tmp, baru in sementara:
+        tujuan = _nama_bebas(u.folder / baru)
+        tmp.rename(tujuan)
+        u.ubah_lembar(l["id"], berkas_lurus=str(tujuan.relative_to(u.folder)))

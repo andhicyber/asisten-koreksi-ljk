@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asisten-koreksi-ljk"
+version = "1.0.0"
+description = "Aplikasi gratis untuk guru SD: membuat lembar jawab, memindai, dan menilai otomatis."
+readme = "README.md"
+license = { text = "GPL-3.0-only WITH additional terms (section 7b), see LICENSE" }
+authors = [{ name = "Andhi" }, { name = "Nurul" }, { name = "Fitri" }]
+requires-python = ">=3.10"
+dependencies = [
+  "PySide6-Essentials>=6.6",
+  "opencv-python-headless>=4.8",
+  "numpy>=1.24",
+  "reportlab>=4.0",
+  "openpyxl>=3.1",
+  "pypdfium2>=4.20",
+  "rapidfuzz>=3.0",
+  "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+uji = ["pytest>=7"]
+paket = ["pyinstaller>=6.0"]
+
+[project.gui-scripts]
+asisten-koreksi-ljk = "asisten_ljk.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+asisten_ljk = ["aset/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]

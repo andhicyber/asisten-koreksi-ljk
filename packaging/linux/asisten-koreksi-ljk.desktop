@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Asisten Koreksi LJK
+GenericName=Koreksi lembar jawab
+Comment=Buat, pindai, dan nilai lembar jawab siswa SD (oleh Andhi, Nurul, Fitri)
+Exec=asisten-koreksi-ljk
+Icon=asisten-koreksi-ljk
+Terminal=false
+Categories=Education;Office;
+Keywords=LJK;nilai;ujian;sekolah;scanner;
+StartupWMClass=asisten-koreksi-ljk
