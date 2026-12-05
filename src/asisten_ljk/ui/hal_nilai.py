@@ -4,24 +4,24 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QHeaderView, QLineEdit,
                                QListWidget, QProgressBar, QRadioButton, QTabWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..ai import PENYEDIA
 from ..baca import EKSTENSI
-from ..excel import buat_rekap, nama_berkas_rekap
+from ..excel import buat_rekap, nama_berkas_rekap, potongan_soal
 from ..nilai import MODE, hitung
 from .gaya import (BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
-                   label, pixmap_dari, tabel_bersih, tombol)
+                   label, pixmap_dari, tabel_bersih, tombol, TabGaris)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaNilai
 
 KETERANGAN_MODE = {
-    "pg": "Tanpa AI. Halaman tanpa PG tidak wajib dipindai. Total = skor PG.",
+    "pg": "Tanpa AI. Halaman 2 tidak wajib. Total = skor PG.",
     "manual": "Tanpa AI. Lembar sudah dikoreksi guru: nomor dicoret = 0, silang kotak 1 atau 2 di bawah nomor "
               "uraian dibaca sebagai nilai.",
-    "semua": "Isian dan uraian dibaca AI pilihan guru. Usulan nilai ditinjau guru.",
+    "semua": "Isian dan uraian dibaca AI yang dipilih di Pengaturan AI, usulan nilai ditinjau guru.",
 }
 OTOMATIS = "__otomatis__"
 
@@ -47,7 +47,7 @@ class HalNilai(Halaman):
     def __init__(self, ctx):
         super().__init__(ctx)
         self.v.addWidget(kepala_halaman("Nilai lembar baru", "Mapel dikenali dari QR. Halaman 1 dan 2 dipasangkan "
-                                                             "lewat No. Absen. Urutan dan halaman scan bebas."))
+                                                             "lewat No. Absen."))
         k = QVBoxLayout()
         k.setSpacing(12)
         self.terdeteksi = label("")
@@ -56,11 +56,13 @@ class HalNilai(Halaman):
         self.daftar.setMaximumHeight(110)
         self.daftar.hide()
         k.addWidget(self.daftar)
-        k.addWidget(baris(tombol("+ Tambah file scan...", self.pilih_berkas), tombol("+ Tambah folder...", self.pilih_folder),
-                          tombol("Kosongkan", self._kosongkan, "tautan")))
-        k.addWidget(label("File dari scanner bisa juga disimpan langsung ke folder <b>2_scan_masuk</b> mapelnya; "
-                          "aplikasi menemukannya sendiri. PDF, JPG, PNG, atau TIFF, 200–600 dpi.", "kecil"))
-        k.addSpacing(4)
+        self.b_kosong = tombol("Kosongkan", self._kosongkan, "tautan")
+        k.addWidget(baris(tombol("+ Tambah file scan...", self.pilih_berkas, "tautan"),
+                          tombol("+ Tambah folder...", self.pilih_folder, "tautan"), self.b_kosong, jarak=4))
+        self.b_kosong.hide()
+        self.petunjuk = label("Simpan hasil scan ke folder <b>2_scan_masuk</b> mapelnya, atau tambahkan file di sini. "
+                              "PDF, JPG, PNG, atau TIFF, 200–600 dpi.", "kecil")
+        k.addWidget(self.petunjuk)
         k.addWidget(label("Mode penilaian", "labelKolom"))
         self.mode_kartu = {}
         for m in ("pg", "manual", "semua"):
@@ -70,7 +72,7 @@ class HalNilai(Halaman):
             k.addWidget(kp)
         k.addSpacing(4)
         k.addWidget(label("Yang dinilai", "labelKolom"))
-        self.pil_siswa = BarisPil()
+        self.pil_siswa = BarisPil("pilGaris")
         self.pil_siswa.isi([("semua", "Semua siswa"), ("tertentu", "Absen tertentu")], "semua")
         self.pil_siswa.dipilih.connect(lambda v: self.e_absen.setVisible(v == "tertentu"))
         self.e_absen = QLineEdit()
@@ -105,8 +107,8 @@ class HalNilai(Halaman):
         ai_on = self.ctx.peng.ai.get("penyedia", "none") != "none"
         ks = self.mode_kartu["semua"]
         ks.judul.setText(MODE["semua"] + ("" if ai_on else " (belum aktif)"))
-        ks.ket.setText(KETERANGAN_MODE["semua"] + (f" AI: {PENYEDIA[self.ctx.peng.ai['penyedia']]['nama']}." if ai_on
-                                                  else " Pilih penyedia AI dulu di Pengaturan AI. Klik untuk membukanya."))
+        ks.ket.setText(KETERANGAN_MODE["semua"] if ai_on
+                       else "Pilih penyedia AI dulu di Pengaturan AI. Klik untuk membukanya.")
         u = self.ctx.ujian(self.ctx.mapel_sah())
         mode = u.mode if u else "manual"
         if mode == "semua" and not ai_on:
@@ -143,12 +145,13 @@ class HalNilai(Halaman):
         mapel = sorted(set(baru.values()))
         n_pil = self.daftar.count()
         self.daftar.setVisible(n_pil > 0)
+        self.b_kosong.setVisible(n_pil > 0)
         bagian = []
         if baru:
-            bagian.append(f"Mapel terdeteksi: <b>{', '.join(mapel)}</b> · {len(baru)} berkas baru di 2_scan_masuk")
+            bagian.append(f"Mapel terdeteksi: <b>{', '.join(mapel)}</b> · {len(baru)} berkas")
         if n_pil:
             bagian.append(f"{n_pil} berkas dipilih (mapel dikenali dari QR saat dinilai)")
-        self.terdeteksi.setText("<br>".join(bagian) or "Belum ada berkas baru. Tambahkan file hasil scan di bawah.")
+        self.terdeteksi.setText("<br>".join(bagian) or "Belum ada berkas baru di 2_scan_masuk.")
 
     def _tambah(self, paths):
         ada = {self.daftar.item(i).data(Qt.UserRole) for i in range(self.daftar.count())}
@@ -293,17 +296,20 @@ class HalRekap(Halaman):
         self.pil = BarisPil()
         self.pil.dipilih.connect(self._pilih)
         self.v.addWidget(self.pil)
-        self.pil_mode = BarisPil()
+        self.pil_mode = BarisPil("segmen")
         self.pil_mode.dipilih.connect(self._ganti_mode)
-        self.v.addWidget(baris(label("Mode:", wrap=False), self.pil_mode))
+        self.v.addWidget(baris(label("Jalur:", "labelKolom", wrap=False), self.pil_mode))
         self.pesan = Pesan()
         self.v.addWidget(self.pesan)
-        self.tab = QTabWidget()
-        self.tab.setDocumentMode(True)
+        self.tab = TabGaris()
         self.t_rekap = tabel_bersih(["Absen", "Nama", "PG", "Isian", "Uraian", "Total", "Perlu dicek", "Catatan"])
         self.t_detail = tabel_bersih([])
-        self.t_analisis = tabel_bersih(["Soal", "Kunci", "Benar", "% benar", ""])
-        self.t_cek = tabel_bersih(["Absen", "Nama", "Soal", "Dibaca", "Alasan", ""])
+        self.t_analisis = QWidget()
+        self.grid_analisis = QGridLayout(self.t_analisis)
+        self.grid_analisis.setContentsMargins(12, 12, 12, 12)
+        self.grid_analisis.setHorizontalSpacing(28)
+        self.grid_analisis.setVerticalSpacing(14)
+        self.t_cek = tabel_bersih(["Absen", "Soal", "Gambar potongan", "Usulan", "Skor guru", ""])
         for t, judul in ((self.t_rekap, "Rekap"), (self.t_detail, "Detail jawaban"),
                          (self.t_analisis, "Analisis soal"), (self.t_cek, "Perlu dicek")):
             k = kartu(t, margin=8)
@@ -329,8 +335,9 @@ class HalRekap(Halaman):
         self.pesan.sembunyi()
         u = self.ctx.ujian(m) if m else None
         if not u:
-            for t in (self.t_rekap, self.t_detail, self.t_analisis, self.t_cek):
+            for t in (self.t_rekap, self.t_detail, self.t_cek):
                 t.setRowCount(0)
+            self._kosongkan_grid()
             self.kepala.sub.setText("Belum ada mapel. Buat lembar jawab dulu.")
             self.kepala.sub.setVisible(True)
             return
@@ -450,60 +457,94 @@ class HalRekap(Halaman):
         hh.setSectionResizeMode(QHeaderView.ResizeToContents)
         hh.setMinimumSectionSize(30)
         isi_tinggi_tabel(t)
-        # --- Analisis soal
-        t = self.t_analisis
-        t.setRowCount(len(kolom))
+        # --- Analisis soal: kisi tiga kolom "PG 1 · kunci B ... 90%" dengan bar di bawahnya
+        self._kosongkan_grid()
         jml = [rk.siswa[a] for a in absen if a in rk.siswa and rk.siswa[a].skor.get("total") is not None]
-        for r, (j, n) in enumerate(kolom):
+        for i, (j, n) in enumerate(kolom):
             benar = 0
             for hs in jml:
                 d = getattr(hs, j).get(n) or getattr(hs, j).get(str(n)) or {}
-                if j == "pg":
-                    benar += d.get("nilai") or 0
-                elif j == "isian":
-                    benar += d.get("nilai") or 0
-                else:
+                if j == "uraian":
                     benar += (d.get("level") or 0) / 2
+                else:
+                    benar += d.get("nilai") or 0
             pct = round(100 * benar / len(jml)) if jml else 0
             jenis = {"pg": "PG", "isian": "Isian", "uraian": "Uraian"}[j]
-            self._sel(t, r, 0, f"{jenis} {n}", tebal=True)
             k = kunci.get(j, {}).get(str(n), "")
-            self._sel(t, r, 1, (k if len(k) < 40 else k[:38] + "…") or "(kosong)")
-            self._sel(t, r, 2, f"{angka(benar)} / {len(jml)}")
-            self._sel(t, r, 3, f"{pct}%")
+            judul = f"{jenis} {n}" + (f" · kunci {k}" if j == "pg" and k else "")
+            sel = QWidget()
+            sv = QVBoxLayout(sel)
+            sv.setContentsMargins(0, 0, 0, 0)
+            sv.setSpacing(4)
+            atas = baris(label(f"<b style='font-size:13px'>{judul}</b>", wrap=False),
+                         label(f"<span style='font-size:13px'>{pct}%</span>", wrap=False), regang=1)
+            atas.setToolTip(f"Benar {angka(benar)} dari {len(jml)} siswa")
+            sv.addWidget(atas)
             bar = QProgressBar()
             bar.setObjectName("mini")
             bar.setRange(0, 100)
             bar.setValue(pct)
             bar.setTextVisible(False)
-            bar.setFixedWidth(220)
             if pct < 50:
                 bar.setStyleSheet("QProgressBar::chunk { background: #E8590C; border-radius: 4px; }")
-            t.setCellWidget(r, 4, baris(bar))
-        hh = t.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.Stretch)
-        isi_tinggi_tabel(t)
+            sv.addWidget(bar)
+            self.grid_analisis.addWidget(sel, i // 3, i % 3)
+        for c in range(3):
+            self.grid_analisis.setColumnStretch(c, 1)
         # --- Perlu dicek
         t = self.t_cek
         t.setRowCount(len(rk.cek))
+        t.verticalHeader().setDefaultSectionSize(52)
         for r, it in enumerate(rk.cek):
             jenis = {"pg": "PG", "isian": "Isian", "uraian": "Uraian"}[it.jenis]
             self._sel(t, r, 0, f"{it.absen:02d}")
-            self._sel(t, r, 1, nama.get(it.absen, ""))
-            self._sel(t, r, 2, f"{jenis} {it.nomor}", tebal=True)
-            self._sel(t, r, 3, it.teks or "-")
-            self._sel(t, r, 4, it.alasan, warna="#4B5565")
+            self._sel(t, r, 1, f"{jenis} {it.nomor}")
+            t.removeCellWidget(r, 2)
+            self._sel(t, r, 2, "")
+            pot = self._potongan(u, it)
+            if pot is not None:
+                g = QLabel()
+                pm = pixmap_dari(pot)
+                g.setPixmap(pm.scaledToHeight(40, Qt.SmoothTransformation))
+                g.setToolTip(it.alasan)
+                t.setCellWidget(r, 2, baris(g))
+            else:
+                self._sel(t, r, 2, it.teks or "(gambar tidak tersedia)", warna="#4B5565")
+            self._sel(t, r, 3, "-" if it.usulan is None else angka(it.usulan))
+            self._sel(t, r, 4, "")
             t.setCellWidget(r, 5, tombol("Periksa", lambda _=False, i=r: self._ke_periksa(i), "tautan"))
         hh = t.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        hh.setSectionResizeMode(QHeaderView.Stretch)
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(5, QHeaderView.Fixed)
+        t.setColumnWidth(5, 90)
         isi_tinggi_tabel(t)
         self.tab.setTabText(3, f"Perlu dicek ({len(rk.cek)})" if rk.cek else "Perlu dicek")
+        self.tab.perbarui()
         if rk.kunci_kurang:
             self.pesan.tampil(f"Kunci belum lengkap: {', '.join(rk.kunci_kurang[:8])}"
                               f"{'...' if len(rk.kunci_kurang) > 8 else ''}. Nomor tanpa kunci dihitung salah.",
                               "awas")
+
+    def _kosongkan_grid(self):
+        while self.grid_analisis.count():
+            it = self.grid_analisis.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+    @staticmethod
+    def _potongan(u, it):
+        """Potongan gambar jawaban (hanya untuk ditampilkan ke guru)."""
+        from .hal_validasi import _gambar
+
+        try:
+            l = u.satu_lembar(it.lembar_id) if it.lembar_id else None
+            img = _gambar(u, l) if l else None
+            if img is None:
+                return None
+            return potongan_soal(img, u.layout(l["versi"])["halaman"][str(l["hal"])], it.jenis, it.nomor)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _ke_periksa(self, i):
         self.ctx.mulai_periksa = i

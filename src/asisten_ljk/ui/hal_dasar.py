@@ -12,6 +12,8 @@ from ..nilai import MODE, hitung
 from .gaya import (Pesan, baris, buka, chip, galat, gulir, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
                    label, tabel_bersih, tombol, tanya)
 
+JALUR = {"pg": "Hanya PG", "manual": "PG + manual", "semua": "Semua"}
+
 
 class Halaman(QWidget):
     """Dasar semua halaman: punya konteks dan dipanggil segarkan() saat tampil."""
@@ -45,7 +47,7 @@ class HalBeranda(Halaman):
         self.baris_angka = QHBoxLayout()
         self.baris_angka.setSpacing(16)
         self.v.addLayout(self.baris_angka)
-        self.tabel = tabel_bersih(["MAPEL", "MODE", "SISWA DINILAI", ""])
+        self.tabel = tabel_bersih(["MAPEL", "JALUR", "SISWA DINILAI", ""])
         hh = self.tabel.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
         hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
@@ -123,7 +125,7 @@ class HalBeranda(Halaman):
             f = self.tabel.item(i, 0).font()
             f.setBold(True)
             self.tabel.item(i, 0).setFont(f)
-            self.tabel.setItem(i, 1, QTableWidgetItem(MODE.get(u.mode, u.mode) if dinilai else "—"))
+            self.tabel.setItem(i, 1, QTableWidgetItem(JALUR.get(u.mode, u.mode) if dinilai else "—"))
             bar = QProgressBar()
             bar.setObjectName("miniHijau" if target and dinilai >= target else "mini")
             bar.setRange(0, max(1, target))

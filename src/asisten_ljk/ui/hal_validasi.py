@@ -89,6 +89,8 @@ class _DasarValidasi(Halaman):
         self.hitung_kanan = label("", wrap=False)
         self.hitung_kanan.setStyleSheet("font-weight:700; color:#4B5565;")
         self.kepala = kepala_halaman(self.judul, self.sub, [self.hitung_kanan])
+        self.kepala.layout().setAlignment(self.hitung_kanan, Qt.AlignBottom)
+        self.kepala.setMaximumWidth(self.lebar_maks)
         self.v.addWidget(self.kepala)
         self.nav = NavKasus(self.kata_nav, self.ket_nav)
         self.nav.pindah.connect(self._ke_kasus)
@@ -355,7 +357,7 @@ class HalKembar(_DasarValidasi):
 # ---------------------------------------------------------------------------
 class HalValidasi(_DasarValidasi):
     judul = "Validasi lembar tanpa koreksi"
-    sub = ("Mode PG + koreksi manual. Tidak ditemukan coretan nomor atau tanda kotak 1/2 dari guru di lembar ini, "
+    sub = ("Jalur PG + koreksi manual. Tidak ditemukan coretan nomor atau tanda kotak 1/2 dari guru di lembar ini, "
            "jadi isian dan uraiannya belum dinilai.")
     kata_nav = "Lembar"
     ket_nav = "lembar belum divalidasi"

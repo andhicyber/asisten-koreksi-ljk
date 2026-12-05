@@ -8,3 +8,5 @@
 - Butuh Validasi: periksa jawaban, pilih lembar kembar, validasi tanpa koreksi, perbaiki No. Absen.
 - Rekap Excel dengan rumus, analisis soal, dan potongan gambar jawaban yang perlu dicek.
 - Installer Windows (Inno Setup) dan Linux (.deb, AppImage).
+- Tampilan mengikuti mockup: font Inter dan Space Grotesk ikut dibawa aplikasi, logo, menu samping dengan lencana,
+  tab Rekap (Detail jawaban, Analisis soal, Perlu dicek), dan Pratinjau installer di menu Tentang.

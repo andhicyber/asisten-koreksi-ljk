@@ -60,3 +60,7 @@ Windows + Linux lalu menerbitkannya di halaman Releases setiap kali tag `v*` (mi
 Struktur kode ada di `src/asisten_ljk/`: `lembar.py` (membuat PDF lembar jawab), `baca.py` (membaca scan),
 `proses.py` (impor dan scan dobel), `nilai.py` (penilaian), `excel.py` (rekap), `ai.py` (AI opsional),
 `ui/` (tampilan). Data tiap mata pelajaran disimpan di `data_ujian.db` (SQLite) di folder kelasnya.
+
+Font yang dibawa aplikasi (folder `src/asisten_ljk/aset/`): Inter dan Space Grotesk untuk tampilan, DejaVu Sans
+untuk PDF lembar jawab. Ketiganya berlisensi bebas (SIL Open Font License / lisensi DejaVu); teks lisensinya ada
+di berkas `LISENSI-FONT-*.txt` di folder yang sama.

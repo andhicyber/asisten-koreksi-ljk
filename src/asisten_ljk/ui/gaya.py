@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QLayou
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 BIRU = "#1D4ED8"
-NAVY = "#0F1A3A"
+NAVY = "#0F1B3D"
 LATAR = "#F4F6FA"
 GARIS = "#E3E8EF"
 TEKS = "#141A26"
@@ -17,24 +17,48 @@ TEKS2 = "#4B5565"
 from ..lembar import ASET as _ASET
 
 PANAH = (_ASET / "panah_bawah.png").as_posix()
+FONT_JUDUL = "Space Grotesk"
+
+
+def pasang_font(app) -> None:
+    """Pasang font mockup (Inter untuk teks, Space Grotesk untuk judul) dari folder aset.
+
+    Font ikut dibawa aplikasi agar tampilan sama di Windows dan Linux walau font itu tidak terpasang."""
+    from PySide6.QtGui import QFont, QFontDatabase
+
+    for nama in ("Inter-Regular.otf", "Inter-Medium.otf", "Inter-SemiBold.otf", "Inter-Bold.otf",
+                 "SpaceGrotesk-Medium.ttf", "SpaceGrotesk-Bold.ttf"):
+        f = _ASET / nama
+        if f.exists():
+            QFontDatabase.addApplicationFont(str(f))
+    font = QFont("Inter")
+    font.setPixelSize(14)
+    font.setHintingPreference(QFont.PreferNoHinting)
+    app.setFont(font)
 
 QSS = f"""
 QMainWindow, QWidget#isi {{ background: {LATAR}; }}
-QWidget {{ font-size: 14px; color: {TEKS}; }}
+QWidget {{ font-family: "Inter"; font-size: 14px; color: {TEKS}; }}
 QFrame#sisi {{ background: {NAVY}; }}
-QFrame#sisi QLabel {{ color: #C9D2E6; }}
-QLabel#namaApp {{ color: white; font-size: 18px; font-weight: 700; }}
-QPushButton#menu {{ text-align: left; padding: 10px 12px; border: none; border-radius: 8px;
-    color: #C9D2E6; background: transparent; font-size: 14px; font-weight: 500; }}
-QPushButton#menu:hover {{ background: #1B2A55; }}
-QPushButton#menu:checked {{ background: {BIRU}; color: white; }}
-QPushButton#submenu {{ text-align: left; padding: 7px 12px 7px 18px; border: none; border-radius: 8px;
-    color: #C9D2E6; background: transparent; font-size: 13px; font-weight: 500; }}
-QPushButton#submenu:hover {{ background: #1B2A55; }}
-QPushButton#submenu:checked {{ background: {BIRU}; color: white; }}
-QLabel#judul {{ font-size: 28px; font-weight: 700; }}
+QFrame#sisi QLabel {{ color: #C9D2E6; background: transparent; }}
+QFrame#sisi QLabel#subApp {{ color: #A9B4CC; font-size: 12px; }}
+QLabel#namaApp {{ color: white; font-family: "{FONT_JUDUL}"; font-size: 18px; font-weight: 700; }}
+QPushButton#menu, QPushButton#submenu {{ text-align: left; padding: 0; border: none; border-radius: 10px;
+    background: transparent; min-height: 44px; }}
+QPushButton#submenu {{ min-height: 38px; }}
+QPushButton#menu:hover, QPushButton#submenu:hover {{ background: #1B2A55; }}
+QPushButton#menu:checked, QPushButton#submenu:checked {{ background: {BIRU}; }}
+QFrame#sisi QLabel#teksMenu {{ color: #C9D2E6; font-size: 14px; font-weight: 500; }}
+QFrame#sisi QLabel#teksMenu[anak="true"] {{ font-size: 13px; }}
+QFrame#sisi QLabel#teksMenu[aktif="true"] {{ color: white; }}
+QFrame#sisi QLabel#titikMenu {{ background: #C9D2E6; border-radius: 2px; }}
+QFrame#sisi QLabel#titikMenu[aktif="true"] {{ background: white; }}
+QPushButton#kakiSisi {{ border: none; border-radius: 8px; background: transparent; padding: 0; text-align: left; }}
+QPushButton#kakiSisi:hover, QPushButton#kakiSisi:checked {{ background: #1B2A55; }}
+QLabel#judul {{ font-family: "{FONT_JUDUL}"; font-size: 28px; font-weight: 700; }}
 QLabel#judulKartu {{ font-size: 15px; font-weight: 700; }}
-QLabel#angkaBesar {{ font-size: 30px; font-weight: 700; }}
+QLabel#judulGrotesk {{ font-family: "{FONT_JUDUL}"; font-size: 15px; font-weight: 700; }}
+QLabel#angkaBesar {{ font-family: "{FONT_JUDUL}"; font-size: 28px; font-weight: 700; }}
 QLabel#labelKolom {{ color: {TEKS2}; font-size: 13px; }}
 QLabel#kotakAbu {{ background: #F4F6FA; border-radius: 8px; padding: 10px; }}
 QLabel#chipOranye {{ background: #FFEDD5; color: #9A3412; border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 600; }}
@@ -43,7 +67,7 @@ QLabel#chipHijau {{ background: #DCFCE7; color: #166534; border-radius: 10px; pa
 QLabel#chipBiru {{ background: #E8EEFC; color: #1E3A8A; border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 700; }}
 QLabel#chipAbu {{ background: #EEF1F5; color: #4B5565; border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 700; }}
 QFrame#kartuPilih {{ background: white; border: 1px solid {GARIS}; border-radius: 10px; }}
-QFrame#kartuPilih[aktif="true"] {{ background: #EEF3FE; border: 1px solid {BIRU}; }}
+QFrame#kartuPilih[aktif="true"] {{ background: #E8EEFC; border: 1px solid {BIRU}; }}
 QFrame#peringatan {{ background: #FFFBEB; border: none; border-left: 3px solid #F59E0B; border-radius: 4px; }}
 QFrame#kotakInfo {{ background: #F4F6FA; border: none; border-radius: 10px; }}
 QFrame#pratinjau {{ background: #E6EAF0; border: none; border-radius: 14px; }}
@@ -77,7 +101,7 @@ QProgressBar#mini::chunk {{ background: {BIRU}; border-radius: 4px; }}
 QProgressBar#miniHijau {{ border: none; background: #E6EAF0; border-radius: 4px; max-height: 8px; min-height: 8px; }}
 QProgressBar#miniHijau::chunk {{ background: #16A34A; border-radius: 4px; }}
 QTabBar::tab {{ background: transparent; border: none; border-bottom: 2px solid transparent; padding: 10px 14px;
-    color: {TEKS2}; font-weight: 600; }}
+    margin-bottom: -1px; color: {TEKS2}; font-weight: 600; }}
 QTabBar::tab:selected {{ color: {BIRU}; border-bottom: 2px solid {BIRU}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {GARIS}; }}
 QLabel#subjudul {{ color: {TEKS2}; }}
@@ -89,11 +113,17 @@ QPushButton:disabled {{ color: #9AA3B2; background: #F1F3F7; }}
 QPushButton#utama {{ background: {BIRU}; color: white; border-color: {BIRU}; font-weight: 600; }}
 QPushButton#utama:hover {{ background: #1E40AF; }}
 QPushButton#bahaya {{ color: #B91C1C; border-color: #F5C2C2; }}
-QPushButton#pil {{ border-radius: 17px; padding: 0 14px; min-height: 34px; max-height: 34px; font-weight: 600; }}
+QPushButton#pil {{ border-radius: 20px; padding: 0 14px; min-height: 40px; max-height: 40px; font-size: 13px; font-weight: 600; }}
 QPushButton#pil:checked {{ background: {BIRU}; color: white; border-color: {BIRU}; }}
-QPushButton#pilUsul {{ border-radius: 17px; padding: 0 14px; min-height: 34px; max-height: 34px; font-weight: 600; border: 1px dashed #94A3B8; color: #4B5565; background: transparent; }}
+QPushButton#pilGaris {{ border-radius: 20px; padding: 0 16px; min-height: 40px; max-height: 40px; font-weight: 600;
+    border: 1px solid {BIRU}; color: {BIRU}; }}
+QPushButton#pilGaris:checked {{ background: {BIRU}; color: white; }}
+QPushButton#segmen {{ border-radius: 8px; padding: 0 12px; min-height: 38px; max-height: 38px; font-size: 13px; font-weight: 600; }}
+QPushButton#segmen:checked {{ background: {BIRU}; color: white; border-color: {BIRU}; }}
+QPushButton#pilUsul {{ border-radius: 20px; padding: 0 14px; min-height: 40px; max-height: 40px; font-size: 13px; font-weight: 600; border: 1px dashed #94A3B8; color: #4B5565; background: transparent; }}
 QPushButton#pilUsul:checked {{ background: #E8EEFC; color: {BIRU}; border: 1px dashed {BIRU}; }}
-QPushButton#skor {{ min-width: 54px; min-height: 40px; font-size: 16px; font-weight: 700; }}
+QPushButton#skor {{ min-width: 40px; padding: 0 12px; min-height: 46px; max-height: 46px; font-size: 16px; font-weight: 700;
+    border-radius: 10px; }}
 QPushButton#skor:checked {{ background: {BIRU}; color: white; border-color: {BIRU}; }}
 QPushButton#huruf {{ min-width: 30px; max-width: 30px; min-height: 28px; padding: 2px; font-weight: 600; }}
 QPushButton#huruf:checked {{ background: {BIRU}; color: white; border-color: {BIRU}; }}
@@ -108,8 +138,9 @@ QHeaderView::section {{ background: #F1F5F9; padding: 6px; border: none; border-
     font-weight: 600; }}
 QProgressBar {{ border: 1px solid {GARIS}; border-radius: 6px; background: white; height: 14px; text-align: center; }}
 QProgressBar::chunk {{ background: {BIRU}; border-radius: 6px; }}
-QLabel#lencana {{ background: #F59E0B; color: #111; border-radius: 9px; min-width: 18px; max-height: 18px;
-    padding: 0 3px; font-size: 12px; font-weight: 700; qproperty-alignment: AlignCenter; }}
+QLabel#lencana, QFrame#sisi QLabel#lencana {{ background: #F59E0B; color: #0F1B3D; border-radius: 10px;
+    min-width: 20px; max-width: 34px; min-height: 20px; max-height: 20px; padding: 0 2px; font-size: 12px; font-weight: 700;
+    qproperty-alignment: AlignCenter; }}
 QLabel#pesanOk {{ background: #DCFCE7; color: #166534; border-radius: 8px; padding: 8px 12px; }}
 QLabel#pesanAwas {{ background: #FEF3C7; color: #92400E; border-radius: 8px; padding: 8px 12px; }}
 QLabel#pesanGalat {{ background: #FEE2E2; color: #991B1B; border-radius: 8px; padding: 8px 12px; }}
@@ -240,8 +271,9 @@ class BarisPil(QWidget):
     """Deretan tombol pil (pilih satu), misalnya daftar mapel. Kunci berawalan "~" tampil sebagai usulan."""
     dipilih = Signal(str)
 
-    def __init__(self):
+    def __init__(self, gaya: str = "pil"):
         super().__init__()
+        self.gaya = gaya
         self.lay = AlurLayout(self)
         self.grup = QButtonGroup(self)
         self.grup.setExclusive(True)
@@ -256,7 +288,7 @@ class BarisPil(QWidget):
                 it.widget().deleteLater()
         self.nilai = None
         for kunci, teks in pilihan:
-            b = tombol(teks, nama="pilUsul" if kunci.startswith("~") else "pil")
+            b = tombol(teks, nama="pilUsul" if kunci.startswith("~") else self.gaya)
             b.setCheckable(True)
             b.clicked.connect(lambda _=False, k=kunci: self._klik(k))
             self.grup.addButton(b)
@@ -312,14 +344,20 @@ def kepala_halaman(judul: str, sub: str = "", kanan: list[QWidget] | None = None
     w = QWidget()
     h = QHBoxLayout(w)
     h.setContentsMargins(0, 0, 0, 0)
-    v = QVBoxLayout()
+    kiri = QWidget()
+    kiri.setMaximumWidth(900)
+    v = QVBoxLayout(kiri)
+    v.setContentsMargins(0, 0, 0, 0)
     v.setSpacing(4)
     v.addWidget(label(judul, "judul"))
     w.sub = label(sub, "subjudul")
+    w.kiri = kiri
     v.addWidget(w.sub)
     w.sub.setVisible(bool(sub))
-    h.addLayout(v, 1)
+    h.addWidget(kiri, 1)
+    h.addStretch(0)
     for b in kanan or []:
+        b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         h.addWidget(b, 0, Qt.AlignTop)
     return w
 
@@ -507,7 +545,7 @@ def kolom(judul: str, w: QWidget, ket: str | None = None) -> QWidget:
     return k
 
 
-def kartu_judul(judul: str, kanan: QWidget | str | None = None, *isi, margin=18) -> QFrame:
+def kartu_judul(judul: str, kanan: QWidget | str | None = None, *isi, margin=18, garis=True) -> QFrame:
     """Kartu dengan baris judul + garis pemisah (seperti 'A. Pilihan ganda' di mockup)."""
     f = QFrame()
     f.setObjectName("kartu")
@@ -524,10 +562,13 @@ def kartu_judul(judul: str, kanan: QWidget | str | None = None, *isi, margin=18)
     elif kanan is not None:
         h.addWidget(kanan)
     v.addWidget(kepala)
-    garis = QFrame()
-    garis.setFixedHeight(1)
-    garis.setStyleSheet(f"background:{GARIS};")
-    v.addWidget(garis)
+    if garis:
+        g = QFrame()
+        g.setFixedHeight(1)
+        g.setStyleSheet(f"background:{GARIS};")
+        v.addWidget(g)
+    else:
+        h.setContentsMargins(margin, 16, margin, 0)
     badan = QWidget()
     bv = QVBoxLayout(badan)
     bv.setContentsMargins(margin, 14, margin, 16)
@@ -540,3 +581,64 @@ def kartu_judul(judul: str, kanan: QWidget | str | None = None, *isi, margin=18)
     v.addWidget(badan)
     f.badan = bv
     return f
+
+
+class TabGaris(QWidget):
+    """Tab seperti mockup: deretan tab dengan garis tipis di bawahnya selebar halaman.
+
+    Halaman tab disusun dalam satu kolom dan hanya yang aktif yang tampil, sehingga tinggi selalu pas isinya."""
+
+    def __init__(self):
+        super().__init__()
+        from PySide6.QtWidgets import QTabBar
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        self.bar = QTabBar()
+        self.bar.setDrawBase(False)
+        self.bar.setExpanding(False)
+        v.addWidget(self.bar)
+        garis = QFrame()
+        garis.setFixedHeight(1)
+        garis.setStyleSheet(f"background:{GARIS};")
+        v.addWidget(garis)
+        self.isi = QVBoxLayout()
+        self.isi.setContentsMargins(0, 0, 0, 0)
+        v.addLayout(self.isi)
+        self.halaman: list[QWidget] = []
+        self.bar.currentChanged.connect(self._ganti)
+
+    def _ganti(self, i: int):
+        for k, w in enumerate(self.halaman):
+            w.setVisible(k == i)
+        self.perbarui()
+
+    def addTab(self, w: QWidget, judul: str):
+        self.halaman.append(w)
+        self.isi.addWidget(w)
+        self.bar.addTab(judul)
+        self._ganti(self.bar.currentIndex())
+
+    def setCurrentIndex(self, i: int):
+        self.bar.setCurrentIndex(i)
+
+    def currentIndex(self) -> int:
+        return self.bar.currentIndex()
+
+    def setTabText(self, i: int, teks: str):
+        self.bar.setTabText(i, teks)
+
+    def perbarui(self):
+        """Hitung ulang tinggi setelah isi tab berubah (juga bila halaman sedang tersembunyi)."""
+        for anak in self.findChildren(QWidget):
+            if anak.layout():
+                anak.layout().invalidate()
+            anak.updateGeometry()
+        self.isi.invalidate()
+        w = self
+        while w is not None:
+            if w.layout():
+                w.layout().invalidate()
+            w.updateGeometry()
+            w = w.parentWidget()

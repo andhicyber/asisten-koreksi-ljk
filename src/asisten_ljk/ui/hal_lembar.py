@@ -60,8 +60,8 @@ class HalLembar(Halaman):
         self.kelas.setMinimumHeight(40)
         atas = QHBoxLayout()
         atas.setSpacing(12)
-        atas.addWidget(kolom("Nama mapel", self.nama), 1)
-        atas.addWidget(kolom("Kelas", self.kelas, "Dari menu Identitas"), 1)
+        atas.addWidget(kolom("Nama mapel", self.nama), 1, Qt.AlignTop)
+        atas.addWidget(kolom("Kelas", self.kelas, "Dari menu Identitas"), 1, Qt.AlignTop)
         g.addLayout(atas)
         self.spin = {}
         for k, judul in [("pg", "Pilihan ganda"), ("isian", "Isian singkat"), ("uraian", "Uraian")]:
@@ -297,6 +297,31 @@ class HalLembar(Halaman):
             buka(self.ctx.folder_kelas if self.ctx.folder_kelas.exists() else self.ctx.peng.folder_data)
 
 
+class SpinBobot(QDoubleSpinBox):
+    """Kotak bobot: tampil 2 atau 1,5 (bukan 2.00)."""
+
+    def textFromValue(self, v):
+        return angka(round(v, 2))
+
+    def valueFromText(self, teks):
+        try:
+            return float(teks.replace(",", ".").strip() or 0)
+        except ValueError:
+            return 0.0
+
+    def validate(self, teks, pos):
+        from PySide6.QtGui import QValidator
+
+        t = teks.replace(",", ".").strip()
+        if t == "":
+            return QValidator.Intermediate, teks, pos
+        try:
+            float(t)
+            return QValidator.Acceptable, teks, pos
+        except ValueError:
+            return QValidator.Invalid, teks, pos
+
+
 # ---------------------------------------------------------------------------
 class HalKunci(Halaman):
     def __init__(self, ctx):
@@ -318,12 +343,12 @@ class HalKunci(Halaman):
         gb.setSpacing(24)
         for k, judul in [("pg", "PG, per soal benar"), ("isian", "Isian, per soal benar"),
                          ("uraian", "Uraian, per level (0–2)")]:
-            s = QDoubleSpinBox()
+            s = SpinBobot()
             s.setRange(0, 100)
             s.setDecimals(2)
             s.setSingleStep(0.5)
-            s.setFixedWidth(90)
-            s.setMinimumHeight(40)
+            s.setFixedWidth(80)
+            s.setMinimumHeight(44)
             s.setButtonSymbols(QDoubleSpinBox.NoButtons)
             s.setAlignment(Qt.AlignCenter)
             s.setStyleSheet("font-weight:700;")
@@ -336,8 +361,9 @@ class HalKunci(Halaman):
         self.total = chip("Total 100 / 100", "hijau")
         self.catatan_bobot = label("Bobot terisi otomatis agar total 100. Guru boleh mengubahnya; bila total bukan 100, "
                                    "nilai akhir tetap dihitung dari jumlah skor.", "kecil")
-        self.v.addWidget(kartu_judul("Bobot nilai", baris(tombol("Kembalikan otomatis", self._bobot_otomatis, "tautan"),
-                                                          self.total, regang=0), gb, self.catatan_bobot))
+        self.b_otomatis = tombol("Kembalikan otomatis", self._bobot_otomatis, "tautan")
+        self.v.addWidget(kartu_judul("Bobot nilai", baris(self.b_otomatis, self.total, regang=0), gb,
+                                     self.catatan_bobot, garis=False))
         # Kunci
         self.kotak_pg = QWidget()
         self.grid_pg = QGridLayout(self.kotak_pg)
@@ -401,7 +427,6 @@ class HalKunci(Halaman):
             if no[k]:
                 kartu_k.findChild(QLabel, "judulKartu").setText(f"{next(huruf_bagian)}. {judul}")
         kol = 3
-        baris_pg = (len(no["pg"]) + kol - 1) // kol
         for idx, n in enumerate(no["pg"]):
             r, c = divmod(idx, kol)
             w = QWidget()
@@ -420,7 +445,7 @@ class HalKunci(Halaman):
                 h.addWidget(b)
                 self.pg_tombol[n].append(b)
             h.addStretch(1)
-            self.grid_pg.addWidget(w, idx % baris_pg, idx // baris_pg)
+            self.grid_pg.addWidget(w, r, c)
         for idx, n in enumerate(no["isian"]):
             e = QLineEdit(kunci.get("isian", {}).get(str(n), ""))
             e.setPlaceholderText("Ketik jawaban")
@@ -471,6 +496,8 @@ class HalKunci(Halaman):
         self.total.setObjectName("chipHijau" if abs(t - 100) < 0.05 else "chipKuning")
         self.total.style().unpolish(self.total)
         self.total.style().polish(self.total)
+        oto = bobot_otomatis(self.sus)
+        self.b_otomatis.setVisible(any(abs(b[k] - oto[k]) > 1e-6 for k in b))
 
     def data(self) -> dict:
         return {
