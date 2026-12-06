@@ -370,3 +370,18 @@ def test_format_empat_sudut_sintetis_dan_impor(tmp_path):
         u2.tutup()
 
 
+def test_mode_portabel_mulai_dari_nol(tmp_path, monkeypatch):
+    from asisten_ljk.konfigurasi import Pengaturan, folder_konfigurasi
+
+    monkeypatch.delenv("ASISTEN_LJK_KONFIG", raising=False)
+    monkeypatch.delenv("ASISTEN_LJK_DATA", raising=False)
+    monkeypatch.setenv("ASISTEN_LJK_PORTABEL", str(tmp_path))
+    p = Pengaturan()
+    assert folder_konfigurasi() == tmp_path / "data_portabel" / "konfigurasi"
+    assert p.folder_data == tmp_path / "data_portabel" / "Data_LJK"
+    assert p.identitas["kelas"] == ""
+    assert p.identitas["sekolah"] == ""
+    assert p.ai["penyedia"] == "none"
+
+
+

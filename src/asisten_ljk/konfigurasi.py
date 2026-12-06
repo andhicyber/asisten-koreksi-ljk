@@ -65,9 +65,22 @@ def folder_dokumen() -> Path:
     return Path.home() / "Documents"
 
 
+def folder_portabel() -> Path | None:
+    """Jika berkas 'portable.txt' ada di sebelah berkas program (.exe), aktifkan mode portabel."""
+    if os.environ.get("ASISTEN_LJK_PORTABEL"):
+        return Path(os.environ["ASISTEN_LJK_PORTABEL"])
+    if getattr(sys, "frozen", False):
+        dasar = Path(sys.executable).resolve().parent
+        if (dasar / "portable.txt").exists():
+            return dasar
+    return None
+
+
 def folder_konfigurasi() -> Path:
     if os.environ.get("ASISTEN_LJK_KONFIG"):
         p = Path(os.environ["ASISTEN_LJK_KONFIG"])
+    elif (port := folder_portabel()) is not None:
+        p = port / "data_portabel" / "konfigurasi"
     elif sys.platform.startswith("win"):
         p = Path(os.environ.get("APPDATA", Path.home())) / NAMA_APLIKASI
     else:
@@ -128,6 +141,8 @@ class Pengaturan:
             return Path(os.environ["ASISTEN_LJK_DATA"])
         if self.data.get("folder_data"):
             return Path(self.data["folder_data"])
+        if (port := folder_portabel()) is not None:
+            return port / "data_portabel" / "Data_LJK"
         return folder_dokumen() / NAMA_APLIKASI
 
 
