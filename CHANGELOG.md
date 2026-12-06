@@ -8,5 +8,17 @@
 - Butuh Validasi: periksa jawaban, pilih lembar kembar, validasi tanpa koreksi, perbaiki No. Absen.
 - Rekap Excel dengan rumus, analisis soal, dan potongan gambar jawaban yang perlu dicek.
 - Installer Windows (Inno Setup) dan Linux (.deb, AppImage).
-- Tampilan mengikuti mockup: font Inter dan Space Grotesk ikut dibawa aplikasi, logo, menu samping dengan lencana,
-  tab Rekap (Detail jawaban, Analisis soal, Perlu dicek), dan Pratinjau installer di menu Tentang.
+- Tampilan mengikuti mockup 100%: font Inter dan Space Grotesk ikut dibawa aplikasi, logo, menu samping dengan lencana,
+  alur 3 tahap Nilai lembar baru, form inline Absen salah & konfirmasi hapus, tab Rekap (Detail jawaban, Analisis soal,
+  Perlu dicek), dan Pratinjau installer interaktif 2 langkah di menu Tentang.
+- Undo persisten lintas sesi (tabel `riwayat_aksi` di SQLite) pada seluruh 4 layar Butuh Validasi.
+- Cek versi baru otomatis lewat GitHub Releases API (`andhicyber/asisten-koreksi-ljk`), tanpa telemetri.
+- Pembaruan modul AI: Google Gemini via Interactions API (`v1beta/interactions`, `store: false`), pilihan dropdown model
+  (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, dll.), normalisasi alamat server lokal (Ollama/LM Studio),
+  retry otomatis HTTP 429/502/503/504, dan parsing JSON uraian yang lebih tangguh.
+- Perbaikan tema terang eksplisit untuk Windows Dark Mode agar dropdown dan kotak pesan tetap terbaca jelas.
+- Menu **Siswa**: tombol **Unduh format Excel** untuk mengekspor templat `.xlsx` siap isi yang kompatibel dengan impor.
+- Menu dropdown **LJK** di sidebar: memuat **Upload soal**, **Buat lembar jawab**, **Kunci jawaban**, dan **Nilai lembar baru**.
+- Halaman **Upload soal**: unggah naskah soal (PDF, Word `.docx`, `.txt`, atau gambar/scan) untuk membuat lembar jawab
+  PDF & susunan soal serta usulan kunci jawaban secara otomatis (tetap dapat diubah di Buat lembar jawab dan Kunci jawaban).
+- Uji otomatis lengkap (32 pengujian: alur OMR, ketahanan cacat ekstrem & benchmark 40 lembar, AI, Upload soal & format Excel siswa, serta seluruh 14 layar GUI).

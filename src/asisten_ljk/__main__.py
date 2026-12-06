@@ -16,8 +16,8 @@ def main() -> int:
         layout, pdf = buat_lembar(None, ujian_id="UJI123", versi=1, mapel="Uji",
                                   identitas={"sekolah": "Uji", "kelas": "1"},
                                   susunan={"pg": 5, "isian": 2, "uraian": 1, "opsi": "ABCD"})
-        from . import excel, ai  # noqa: F401  (pastikan openpyxl dan modul AI ikut terpaket)
-        from .ui import app  # noqa: F401  (pastikan Qt ikut terpaket)
+        from . import excel, ai, pembaruan, soal  # noqa: F401  (pastikan openpyxl, AI, cek versi, analisis soal ikut terpaket)
+        from .ui import app, hal_soal  # noqa: F401  (pastikan Qt ikut terpaket)
 
         hal = sintetis.render_pdf(pdf, 200)[0]
         k = baca.kenali(hal)

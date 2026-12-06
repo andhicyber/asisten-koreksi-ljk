@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS ai_cache (sidik TEXT PRIMARY KEY, hasil TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS catatan (
     id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT, menu TEXT, absen TEXT,
     soal TEXT, jawaban TEXT, usulan TEXT, keputusan TEXT);
+CREATE TABLE IF NOT EXISTS riwayat_aksi (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, menu TEXT NOT NULL,
+    ringkasan TEXT NOT NULL, payload TEXT NOT NULL, waktu TEXT NOT NULL);
 """
 
 
@@ -118,18 +121,32 @@ class Ujian:
 
     # -- versi lembar --
     def versi_terakhir(self) -> int | None:
-        r = self.db.execute("SELECT MAX(versi) FROM versi").fetchone()
+        r = self.db.execute("SELECT MAX(versi) FROM versi WHERE versi > 0").fetchone()
         return r[0]
 
     def daftar_versi(self) -> list[int]:
         return [r[0] for r in self.db.execute("SELECT versi FROM versi ORDER BY versi")]
 
     def susunan(self, versi: int | None = None) -> dict | None:
-        versi = versi or self.versi_terakhir()
+        if versi is None:
+            versi = self.versi_terakhir()
+            if versi is None:
+                r0 = self.db.execute("SELECT versi FROM versi WHERE versi = 0").fetchone()
+                versi = 0 if r0 else None
         if versi is None:
             return None
         r = self.db.execute("SELECT susunan FROM versi WHERE versi=?", (versi,)).fetchone()
         return json.loads(r[0]) if r else None
+
+    def simpan_layout_lama(self, layout: dict) -> int:
+        """Simpan layout format LJK 4-sudut lama sebagai versi 0 (tanpa mengubah versi PDF cetak v1+)."""
+        sus = layout["susunan"]
+        self.db.execute(
+            "INSERT OR REPLACE INTO versi VALUES (?,?,?,?,?,?)",
+            (0, json.dumps(sus), json.dumps(layout), b"", "", sekarang()),
+        )
+        self.db.commit()
+        return 0
 
     def layout(self, versi: int) -> dict:
         r = self.db.execute("SELECT layout FROM versi WHERE versi=?", (versi,)).fetchone()
@@ -241,6 +258,20 @@ class Ujian:
                 baru = str(tujuan.relative_to(self.folder))
         self.ubah_lembar(lembar_id, status=status, berkas_lurus=baru)
 
+    def pulihkan_lembar(self, lembar_id: int) -> None:
+        """Kembalikan lembar yang pernah dipindah ke 4_cek_gagal_scan kembali aktif di 3_terbaca."""
+        l = self.satu_lembar(lembar_id)
+        baru = l["berkas_lurus"]
+        if l["berkas_lurus"]:
+            asal = self.folder / l["berkas_lurus"]
+            tujuan_dir = self.folder / "3_terbaca"
+            tujuan_dir.mkdir(parents=True, exist_ok=True)
+            if asal.exists() and asal.parent != tujuan_dir:
+                tujuan = _nama_bebas(tujuan_dir / asal.name)
+                shutil.move(str(asal), str(tujuan))
+                baru = str(tujuan.relative_to(self.folder))
+        self.ubah_lembar(lembar_id, status="aktif", berkas_lurus=baru)
+
     def hapus_lembar_permanen(self, lembar_id: int) -> None:
         l = self.satu_lembar(lembar_id)
         for rel in (l["berkas_lurus"],):
@@ -281,6 +312,68 @@ class Ujian:
 
     def daftar_catatan(self) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT * FROM catatan ORDER BY id")]
+
+    # -- riwayat aksi (undo persisten) --
+    def tambah_riwayat(self, menu: str, ringkasan: str, payload: dict) -> int:
+        cur = self.db.execute(
+            "INSERT INTO riwayat_aksi (menu, ringkasan, payload, waktu) VALUES (?,?,?,?)",
+            (menu, ringkasan, json.dumps(payload, ensure_ascii=False), sekarang()),
+        )
+        self.db.commit()
+        return cur.lastrowid
+
+    def riwayat_aksi(self, menu: str | None = None, batas: int = 10) -> list[dict]:
+        if menu:
+            rows = self.db.execute(
+                "SELECT * FROM riwayat_aksi WHERE menu=? ORDER BY id DESC LIMIT ?", (menu, batas)
+            ).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT * FROM riwayat_aksi ORDER BY id DESC LIMIT ?", (batas,)
+            ).fetchall()
+        hasil = []
+        for r in rows:
+            d = dict(r)
+            d["payload"] = json.loads(d["payload"])
+            hasil.append(d)
+        return hasil
+
+    def hapus_riwayat(self, riwayat_id: int) -> None:
+        self.db.execute("DELETE FROM riwayat_aksi WHERE id=?", (riwayat_id,))
+        self.db.commit()
+
+    def batalkan_riwayat(self, riwayat_id: int) -> dict | None:
+        """Pulihkan keadaan sebelum aksi `riwayat_id` dilakukan, lalu hapus catatan riwayatnya."""
+        r = self.db.execute("SELECT * FROM riwayat_aksi WHERE id=?", (riwayat_id,)).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        p = json.loads(d["payload"])
+        jenis = p.get("kind")
+        if jenis == "periksa":
+            lama = p.get("lama")
+            if lama is None:
+                self.set_keputusan(p["kunci"], None)
+            else:
+                self.set_keputusan(p["kunci"], lama["skor"], lama.get("catatan", ""))
+            if "isian_no" in p:
+                k = self.kunci()
+                k.setdefault("isian", {})[str(p["isian_no"])] = p.get("isian_lama", "")
+                self.simpan_kunci(k)
+        elif jenis == "kembar_pick":
+            for lid in p.get("dipindah", []):
+                self.pulihkan_lembar(lid)
+        elif jenis == "kembar_fix":
+            self.ubah_lembar(p["lid"], absen_guru=p.get("absen_guru_lama"))
+        elif jenis == "validasi_pindah":
+            self.pulihkan_lembar(p["lid"])
+        elif jenis == "validasi_set":
+            self.set_validasi(p["lid"], p.get("val_lama"))
+        elif jenis == "absen_simpan":
+            self.ubah_lembar(p["lid"], absen_guru=p.get("absen_guru_lama"))
+        self.hapus_riwayat(riwayat_id)
+        self.catat(f"Batalkan ({d['menu']})", "-", d["ringkasan"], "-", "-", "Dibatalkan oleh guru")
+        return d
 
     # -- cache AI --
     def ai_cache(self, sidik: str) -> dict | None:

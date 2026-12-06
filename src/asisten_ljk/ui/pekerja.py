@@ -55,8 +55,14 @@ class PekerjaNilai(QThread):
                 xl = buat_rekap(u, nama)
                 u.cadangkan(self.peng.folder_data / "cadangan")
                 r = hitung(u)
+                lengkap = sum(
+                    1 for s in r.siswa.values()
+                    if s.skor.get("total") is not None
+                    and not any("belum dipindai" in c for c in s.catatan)
+                )
                 hasil.append({"mapel": u.mapel, "folder": str(u.folder), "excel": str(xl),
                               "siswa": len([s for s in r.siswa.values() if s.skor.get("total") is not None]),
+                              "lengkap": lengkap,
                               "kembar": len(r.kembar), "absen": len(r.absen_ragu),
                               "tanpa_koreksi": len(set(r.tanpa_koreksi)), "cek": len(r.cek),
                               "kunci_kurang": r.kunci_kurang, "mode": u.mode})
@@ -84,3 +90,31 @@ class PekerjaTesAI(QThread):
             self.selesai.emit(True, teks)
         except Exception as e:  # noqa: BLE001
             self.selesai.emit(False, str(e))
+
+
+class PekerjaCekVersi(QThread):
+    selesai = Signal(object)
+
+    def run(self):
+        from ..pembaruan import cek_rilis_terbaru
+
+        self.selesai.emit(cek_rilis_terbaru())
+
+
+class PekerjaAnalisisSoal(QThread):
+    selesai = Signal(object)
+    gagal = Signal(str)
+
+    def __init__(self, berkas: list[Path], pengaturan_ai: dict):
+        super().__init__()
+        self.berkas = [Path(b) for b in berkas]
+        self.pengaturan_ai = pengaturan_ai
+
+    def run(self):
+        from ..soal import analisis_berkas_soal
+
+        try:
+            hasil = analisis_berkas_soal(self.berkas, self.pengaturan_ai)
+            self.selesai.emit(hasil)
+        except Exception as e:  # noqa: BLE001
+            self.gagal.emit(str(e))

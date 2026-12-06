@@ -30,6 +30,7 @@ class Halaman(QWidget):
         self.v = QVBoxLayout(self.dalam)
         self.v.setContentsMargins(32, 28, 32, 28)
         self.v.setSpacing(16)
+        self.v.setSizeConstraint(QVBoxLayout.SetMinimumSize)
         luar.addWidget(gulir(self.dalam))
 
     def segarkan(self):
@@ -78,7 +79,10 @@ class HalBeranda(Halaman):
         while lay.count():
             it = lay.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                w = it.widget()
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
 
     def segarkan(self):
         ctx = self.ctx
@@ -219,19 +223,24 @@ class HalIdentitas(Halaman):
             else:
                 f.addWidget(kolom(judul, e))
         self.pesan = Pesan()
+        self.pesan_inline = label("", "kecil", wrap=False)
+        self.pesan_inline.setStyleSheet("color:#166534; font-size:13px;")
+        self.pesan_inline.hide()
         self.lokasi = label("", "kecil")
         tb = QHBoxLayout()
+        tb.setSpacing(12)
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
+        tb.addWidget(self.pesan_inline)
         tb.addStretch(1)
-        k = kartu(f, tb, self.pesan, jarak=16, margin=22)
-        k.setMaximumWidth(660)
+        k = kartu(f, tb, self.pesan, jarak=16, margin=20)
+        k.setMaximumWidth(640)
         self.v.addWidget(k)
         lok = QHBoxLayout()
         lok.addWidget(tombol("Buka folder data", lambda: buka(self.ctx.peng.folder_data)))
         lok.addWidget(tombol("Ganti lokasi folder data...", self.ganti_lokasi))
         lok.addStretch(1)
         k2 = kartu(self.lokasi, lok, margin=16)
-        k2.setMaximumWidth(660)
+        k2.setMaximumWidth(640)
         self.v.addWidget(k2)
         self.v.addStretch(1)
 
@@ -241,6 +250,7 @@ class HalIdentitas(Halaman):
             e.setText(i.get(k, ""))
         self.semester.setCurrentText(i.get("semester") or "Ganjil")
         self.pesan.sembunyi()
+        self.pesan_inline.hide()
         self._lokasi()
 
     def _lokasi(self):
@@ -252,12 +262,15 @@ class HalIdentitas(Halaman):
         data = {k: e.text().strip() for k, e in self.isian.items()}
         data["semester"] = self.semester.currentText()
         if not data["kelas"] or not data["tahun_pelajaran"]:
+            self.pesan_inline.hide()
             self.pesan.tampil("Kelas dan tahun pelajaran wajib diisi.", "galat")
             return
         self.ctx.peng.identitas.update(data)
         self.ctx.peng.simpan()
         self.ctx.folder_kelas.mkdir(parents=True, exist_ok=True)
-        self.pesan.tampil("Identitas tersimpan. Lembar jawab yang dibuat sesudah ini memakai identitas baru.")
+        self.pesan.sembunyi()
+        self.pesan_inline.setText("Identitas tersimpan.")
+        self.pesan_inline.show()
         self._lokasi()
         self.ctx.segarkan()
 
@@ -287,17 +300,20 @@ class HalIdentitas(Halaman):
 class HalSiswa(Halaman):
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.kepala = kepala_halaman("Siswa", "")
+        self.kepala = kepala_halaman("Siswa", "", [
+            tombol("Unduh format Excel", self.ekspor_format),
+            tombol("Impor dari Excel/CSV", self.impor),
+        ])
+        self.kepala.setMaximumWidth(760)
         self.v.addWidget(self.kepala)
-        self.v.addWidget(baris(tombol("Impor dari Excel/CSV", self.impor)))
         kartu_siswa = QFrame()
         kartu_siswa.setObjectName("kartu")
-        kartu_siswa.setMaximumWidth(780)
+        kartu_siswa.setMaximumWidth(760)
         kv = QVBoxLayout(kartu_siswa)
         kv.setContentsMargins(0, 0, 0, 14)
         kv.setSpacing(0)
         kepala = QWidget()
-        kepala.setStyleSheet("background:#F8FAFC; border-top-left-radius:14px; border-top-right-radius:14px;")
+        kepala.setStyleSheet("background:#F7F9FC; border-top-left-radius:14px; border-top-right-radius:14px;")
         kh = QHBoxLayout(kepala)
         kh.setContentsMargins(18, 10, 18, 10)
         a1 = label("NO. ABSEN", "kecil", wrap=False)
@@ -308,14 +324,19 @@ class HalSiswa(Halaman):
         self.baris_lay = QVBoxLayout()
         self.baris_lay.setSpacing(0)
         kv.addLayout(self.baris_lay)
+        self.pesan_inline = label("", "kecil", wrap=False)
+        self.pesan_inline.setStyleSheet("color:#166534; font-size:13px;")
+        self.pesan_inline.hide()
         tb = QHBoxLayout()
         tb.setContentsMargins(18, 12, 18, 0)
-        tb.setSpacing(10)
+        tb.setSpacing(12)
         tb.addWidget(tombol("+ Tambah siswa", self.tambah, "garisPutus"))
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
+        tb.addWidget(self.pesan_inline)
         tb.addStretch(1)
         kv.addLayout(tb)
         self.pesan = Pesan()
+        self.pesan.setMaximumWidth(760)
         self.v.addWidget(kartu_siswa)
         self.v.addWidget(self.pesan)
         self.v.addWidget(label("Nama siswa hanya dipakai di rekap Excel. Lembar jawab dicocokkan lewat No. Absen, "
@@ -332,6 +353,7 @@ class HalSiswa(Halaman):
         self.kepala.sub.setVisible(True)
         self._isi(daftar)
         self.pesan.sembunyi()
+        self.pesan_inline.hide()
 
     def _baris(self, absen, nama):
         w = QWidget()
@@ -361,6 +383,8 @@ class HalSiswa(Halaman):
 
     def _isi(self, daftar):
         for w, _, _ in self.baris_siswa:
+            w.hide()
+            w.setParent(None)
             w.deleteLater()
         self.baris_siswa = []
         for d in daftar:
@@ -368,6 +392,8 @@ class HalSiswa(Halaman):
 
     def _hapus(self, w):
         self.baris_siswa = [b for b in self.baris_siswa if b[0] is not w]
+        w.hide()
+        w.setParent(None)
         w.deleteLater()
 
     def tambah(self):
@@ -402,8 +428,28 @@ class HalSiswa(Halaman):
         daftar.sort(key=lambda d: d["absen"])
         modul_siswa.simpan(self.ctx.folder_kelas, daftar)
         self._isi(daftar)
-        self.pesan.tampil(f"Daftar {len(daftar)} siswa tersimpan di komputer ini.")
+        i = self.ctx.peng.identitas
+        self.kepala.sub.setText(f"Kelas {i.get('kelas') or '(isi dulu di Identitas)'} (dari Identitas) · "
+                                f"{len(daftar)} siswa. No. Absen mengikuti urutan dan dipakai untuk mencocokkan "
+                                "lembar jawab.")
+        self.pesan.sembunyi()
+        self.pesan_inline.setText("Daftar siswa tersimpan di komputer ini.")
+        self.pesan_inline.show()
         self.ctx.berubah.emit()
+
+    def ekspor_format(self):
+        kelas = (self.ctx.peng.identitas.get("kelas") or "Kelas").strip().replace(" ", "_")
+        saran = str(self.ctx.peng.folder_data / f"Format_Daftar_Siswa_{kelas}.xlsx")
+        p, _ = QFileDialog.getSaveFileName(self, "Simpan format Excel daftar siswa", saran, "Excel (*.xlsx)")
+        if not p:
+            return
+        try:
+            hasil = modul_siswa.buat_templat_excel(p, daftar=self.ctx.siswa() or None)
+        except Exception as e:  # noqa: BLE001
+            galat(self, "Gagal menyimpan format", f"Format Excel tidak bisa dibuat: {e}")
+            return
+        self.pesan.tampil(f"Format Excel tersimpan: {hasil.name}. Isi nama siswa lalu impor kembali di sini.")
+        buka(hasil)
 
     def impor(self):
         p, _ = QFileDialog.getOpenFileName(self, "Pilih file daftar siswa", "",

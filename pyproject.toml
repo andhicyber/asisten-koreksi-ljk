@@ -25,6 +25,11 @@ dependencies = [
 uji = ["pytest>=7"]
 paket = ["pyinstaller>=6.0"]
 
+[project.urls]
+Homepage = "https://github.com/andhicyber/asisten-koreksi-ljk"
+Repository = "https://github.com/andhicyber/asisten-koreksi-ljk"
+Releases = "https://github.com/andhicyber/asisten-koreksi-ljk/releases"
+
 [project.gui-scripts]
 asisten-koreksi-ljk = "asisten_ljk.__main__:main"
 

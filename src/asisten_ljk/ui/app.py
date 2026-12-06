@@ -5,18 +5,19 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import NAMA_APLIKASI, PEMBUAT_ASLI, __version__
 from ..ai import PENYEDIA
 from ..lembar import ASET
 from ..nilai import hitung
-from .gaya import QSS, label, pasang_font
+from .gaya import QSS, label, pasang_font, pasang_palet_terang
 from .hal_dasar import HalBeranda, HalIdentitas, HalSiswa
 from .hal_lain import HalAI, HalTentang
 from .hal_lembar import HalKunci, HalLembar
 from .hal_nilai import HalNilai, HalRekap
+from .hal_soal import HalSoal
 from .hal_validasi import HalAbsen, HalKembar, HalPeriksa, HalValidasi
 from .konteks import Konteks
 
@@ -24,6 +25,8 @@ MENU = [
     ("beranda", "Beranda", HalBeranda),
     ("identitas", "Identitas", HalIdentitas),
     ("siswa", "Siswa", HalSiswa),
+    ("ljk_grup", "LJK", None),
+    ("upload_soal", "Upload soal", HalSoal),
     ("lembar", "Buat lembar jawab", HalLembar),
     ("kunci", "Kunci jawaban", HalKunci),
     ("nilai", "Nilai lembar baru", HalNilai),
@@ -35,7 +38,12 @@ MENU = [
     ("rekap", "Rekap & Excel", HalRekap),
     ("ai", "Pengaturan AI", HalAI),
 ]
+ANAK_LJK = ("upload_soal", "lembar", "kunci", "nilai")
 ANAK_VALIDASI = ("periksa", "kembar", "validasi", "absen")
+GRUP = {
+    "ljk_grup": ANAK_LJK,
+    "validasi_grup": ANAK_VALIDASI,
+}
 
 
 class TombolMenu(QPushButton):
@@ -46,7 +54,9 @@ class TombolMenu(QPushButton):
         self.setObjectName("submenu" if anak else "menu")
         self.setCheckable(not grup)
         self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumWidth(0)
         sp = self.sizePolicy()
+        sp.setHorizontalPolicy(sp.Policy.Ignored)
         sp.setHeightForWidth(True)
         self.setSizePolicy(sp)
         h = QHBoxLayout(self)
@@ -80,13 +90,13 @@ class TombolMenu(QPushButton):
         return True
 
     def heightForWidth(self, w):
-        return max(self.minimumHeight(), 38 if self.objectName() == "submenu" else 44,
+        return max(self.minimumHeight(), 33 if self.objectName() == "submenu" else 38,
                    self.layout().totalHeightForWidth(w))
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
 
-        w = max(self.width(), 200)
+        w = self.width() if self.width() > 40 else 196
         return QSize(w, self.heightForWidth(w))
 
     def set_aktif(self, aktif: bool):
@@ -141,35 +151,55 @@ class Jendela(QMainWindow):
         self.sub_app.setWordWrap(True)
         self.sub_app.setContentsMargins(8, 0, 8, 14)
         sv.addWidget(self.sub_app)
-        self.terlipat = False
+        self.terlipat_grup: dict[str, bool] = {gid: False for gid in GRUP}
+        self.b_grup_map: dict[str, TombolMenu] = {}
         self.tumpuk = QStackedWidget()
         self.halaman: dict[str, QWidget] = {}
         self.tombol: dict[str, TombolMenu] = {}
         self.lencana: dict[str, QLabel] = {}
+        semua_anak = {k for daftar in GRUP.values() for k in daftar}
+
+        wadah_menu = QWidget()
+        wadah_menu.setObjectName("wadahMenu")
+        mv = QVBoxLayout(wadah_menu)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mv.setSpacing(2)
+
         for kunci, teks, kelas in MENU:
             if kelas is None:
                 b = TombolMenu(teks, anak=False, grup=True)
-                b.clicked.connect(self._lipat)
-                self.b_grup = b
-                sv.addWidget(b)
+                b.clicked.connect(lambda _=False, gid=kunci: self._lipat(gid))
+                self.b_grup_map[kunci] = b
+                mv.addWidget(b)
                 continue
-            anak = kunci in ANAK_VALIDASI
+            anak = kunci in semua_anak
             b = TombolMenu(teks, anak=anak)
             b.clicked.connect(lambda _=False, k=kunci: self.ke(k))
-            sv.addWidget(b)
-            if anak:
+            mv.addWidget(b)
+            if kunci in ANAK_VALIDASI:
                 self.lencana[kunci] = b.lencana
             self.tombol[kunci] = b
             hal = kelas(ctx)
             hal.ke.connect(self.ke)
             self.halaman[kunci] = hal
             self.tumpuk.addWidget(hal)
+        mv.addStretch(1)
+        self.b_grup = self.b_grup_map["validasi_grup"]
+
+        gulir_menu = QScrollArea()
+        gulir_menu.setObjectName("gulirMenu")
+        gulir_menu.setWidgetResizable(True)
+        gulir_menu.setFrameShape(QFrame.NoFrame)
+        gulir_menu.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        gulir_menu.setWidget(wadah_menu)
+        sv.addWidget(gulir_menu, 1)
+
         self.tentang = HalTentang(ctx)
         self.tumpuk.addWidget(self.tentang)
         self.halaman["tentang"] = self.tentang
-        sv.addStretch(1)
         self.status_ai = QLabel("")
         self.status_ai.setObjectName("subApp")
+        self.status_ai.setWordWrap(True)
         self.status_ai.setContentsMargins(8, 0, 8, 8)
         sv.addWidget(self.status_ai)
         garis = QFrame()
@@ -200,13 +230,18 @@ class Jendela(QMainWindow):
         self.setCentralWidget(akar)
         ctx.berubah.connect(self._perbarui)
         self._perbarui()
-        self.ke("beranda" if ctx.identitas_lengkap() else "identitas")
+        self.ke("beranda")
 
-    def _lipat(self):
-        self.terlipat = not self.terlipat
-        for k in ANAK_VALIDASI:
-            self.tombol[k].setVisible(not self.terlipat)
-        self.b_grup.panah.setText("⌄" if self.terlipat else "⌃")
+    @property
+    def terlipat(self) -> bool:
+        return self.terlipat_grup["validasi_grup"]
+
+    def _lipat(self, grup_id: str = "validasi_grup"):
+        status = not self.terlipat_grup[grup_id]
+        self.terlipat_grup[grup_id] = status
+        for k in GRUP[grup_id]:
+            self.tombol[k].setVisible(not status)
+        self.b_grup_map[grup_id].panah.setText("⌄" if status else "⌃")
         self._perbarui_lencana()
 
     def ke(self, kunci: str):
@@ -243,10 +278,12 @@ class Jendela(QMainWindow):
             lc.setText(str(hitungan[k]))
             lc.setVisible(hitungan[k] > 0)
         total = sum(hitungan.values())
-        g = self.b_grup
+        g = self.b_grup_map["validasi_grup"]
         g.lencana.setText(str(total))
-        g.lencana.setVisible(self.terlipat and total > 0)
-        g.set_aktif(self.terlipat and getattr(self, "aktif", "") in ANAK_VALIDASI)
+        g.lencana.setVisible(self.terlipat_grup["validasi_grup"] and total > 0)
+        aktif = getattr(self, "aktif", "")
+        for gid, daftar_anak in GRUP.items():
+            self.b_grup_map[gid].set_aktif(self.terlipat_grup[gid] and aktif in daftar_anak)
 
     def closeEvent(self, e):
         self.ctx.tutup_semua()
@@ -258,6 +295,7 @@ def main(argv=None) -> int:
     app.setApplicationName(NAMA_APLIKASI)
     app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
+    pasang_palet_terang(app)
     from PySide6.QtCore import QLocale
 
     QLocale.setDefault(QLocale(QLocale.Indonesian, QLocale.Indonesia))

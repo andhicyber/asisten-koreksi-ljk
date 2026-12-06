@@ -8,3 +8,4 @@ dist/
 venv/
 *.AppImage
 *.deb
+simulasi_hasil/

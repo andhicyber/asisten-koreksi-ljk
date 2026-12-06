@@ -81,7 +81,7 @@ jobs:
       - name: Buat .deb, AppImage, tar.gz
         env:
           APPIMAGETOOL: ./appimagetool
-        run: packaging/linux/buat_paket.sh
+        run: bash packaging/linux/buat_paket.sh
       - uses: actions/upload-artifact@v4
         with:
           name: installer-linux

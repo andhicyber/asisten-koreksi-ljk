@@ -343,7 +343,8 @@ def rect_soal(L: dict, jenis: str, nomor) -> list | None:
             return None
         xs = [v[0] for v in kotak.values()]
         y = list(kotak.values())[0][1]
-        return [min(xs) - 30, y - 1, max(xs) - min(xs) + 14 + 36, 16]
+        d = max(v[2] for v in kotak.values())
+        return [min(xs) - 30, y - 1, max(xs) - min(xs) + d + 36, max(16, d + 2)]
     el = L.get(jenis, {}).get(nomor)
     if not el:
         return None

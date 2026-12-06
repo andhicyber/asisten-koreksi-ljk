@@ -5,15 +5,14 @@ import sys
 from pathlib import Path
 
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QVBoxLayout)
+                               QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import NAMA_APLIKASI, PEMBUAT_ASLI, __version__
 from ..ai import PENYEDIA
-from .gaya import Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, tombol
+from ..pembaruan import URL_RILIS
+from .gaya import Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, tanya, tombol
 from .hal_dasar import Halaman
-from .pekerja import PekerjaTesAI
-
-URL_RILIS = ""  # diisi setelah halaman unduhan resmi tersedia
+from .pekerja import PekerjaCekVersi, PekerjaTesAI
 
 
 class HalAI(Halaman):
@@ -35,22 +34,31 @@ class HalAI(Halaman):
         self.key.setEchoMode(QLineEdit.Password)
         self.key.setPlaceholderText("tempel API key di sini")
         self.alamat = QLineEdit()
-        self.model = QLineEdit()
+        self.model = QComboBox()
+        self.model.setEditable(True)
+        self.model.setInsertPolicy(QComboBox.NoInsert)
+        self.model.lineEdit().setPlaceholderText("Pilih atau ketik nama model vision")
         self.ket_model = label("", "kecil")
         for e in (self.key, self.alamat, self.model):
-            e.setMinimumHeight(40)
+            e.setMinimumHeight(42)
         self.k_key = kolom("API key", self.key)
-        self.k_alamat = kolom("Alamat server", self.alamat)
+        self.k_alamat = kolom("Alamat server lokal", self.alamat)
         self.k_model = kolom("Model", self.model)
         self.privasi = Pesan()
-        self.pesan = Pesan()
+        self.pesan_inline = label("", wrap=True)
+        self.pesan_inline.hide()
         tb = QHBoxLayout()
+        tb.setSpacing(10)
         self.b_tes = tombol("Tes koneksi", self.tes)
         tb.addWidget(self.b_tes)
         tb.addWidget(tombol("Simpan", self.simpan, "utama"))
-        tb.addStretch(1)
-        k = kartu(kolom("Penyedia AI aktif", self.pilih), baris(self.chip), self.catatan, self.k_key, self.k_alamat,
-                  self.k_model, self.ket_model, self.privasi, tb, self.pesan, jarak=12, margin=20)
+        tb.addWidget(self.pesan_inline, 1)
+        baris_tag = QHBoxLayout()
+        baris_tag.setSpacing(8)
+        baris_tag.addWidget(self.chip, 0)
+        baris_tag.addWidget(self.catatan, 1)
+        k = kartu(kolom("Penyedia AI aktif", self.pilih), baris_tag, self.k_key, self.k_alamat,
+                  self.k_model, self.ket_model, self.privasi, tb, jarak=14, margin=20)
         k.setMaximumWidth(720)
         self.v.addWidget(k)
         self.v.addStretch(1)
@@ -61,10 +69,15 @@ class HalAI(Halaman):
         i = self.pilih.findData(a.get("penyedia", "none"))
         self.pilih.setCurrentIndex(max(0, i))
         self._ganti()
-        self.pesan.sembunyi()
+        self.pesan_inline.hide()
 
     def _id(self):
         return self.pilih.currentData()
+
+    def _tampil_status(self, teks: str, galat: bool = False):
+        self.pesan_inline.setStyleSheet(f"color:{'#B42318' if galat else '#166534'}; font-size:14px;")
+        self.pesan_inline.setText(teks)
+        self.pesan_inline.show()
 
     def _ganti(self):
         k = self._id()
@@ -72,13 +85,25 @@ class HalAI(Halaman):
         a = self.ctx.peng.ai
         self.catatan.setText(p["catatan"])
         self.key.setText(a.get("api_key", {}).get(k, ""))
+        self.key.setPlaceholderText(f"Tempel API key dari {p['situs']}" if p["situs"] else "Tempel API key di sini")
         self.alamat.setText(a.get("alamat", {}).get(k) or p["alamat"])
-        self.model.setText(a.get("model", {}).get(k) or p["model"])
-        self.ket_model.setText(f"Pilih model yang bisa membaca gambar (vision). Nama model bisa dilihat di {p['situs']}."
+        model_aktif = (a.get("model", {}).get(k) or p["model"]).strip()
+        daftar_model = list(p.get("daftar_model") or [])
+        if model_aktif and model_aktif not in daftar_model:
+            daftar_model.insert(0, model_aktif)
+        self.model.blockSignals(True)
+        self.model.clear()
+        self.model.addItems(daftar_model)
+        self.model.setCurrentText(model_aktif)
+        self.model.blockSignals(False)
+        self.ket_model.setText(f"Pilih model dari daftar atau ketik nama model vision lain dari {p['situs']}."
                                if p["situs"] else "")
         tanpa = k == "none"
         self.chip.setText(p["nama"] if tanpa else f"{p['jenis']}")
-        for w, tampil in ((self.k_key, p["key"]), (self.k_alamat, not tanpa), (self.k_model, not tanpa),
+        self.chip.setObjectName("chipAbu" if tanpa else ("chipHijau" if p["lokal"] else "chipOranye"))
+        self.chip.style().unpolish(self.chip)
+        self.chip.style().polish(self.chip)
+        for w, tampil in ((self.k_key, p["key"]), (self.k_alamat, p["lokal"]), (self.k_model, not tanpa),
                           (self.ket_model, not tanpa)):
             w.setVisible(tampil)
         if not tanpa and not p["lokal"]:
@@ -87,13 +112,15 @@ class HalAI(Halaman):
                                 "(Ollama, LM Studio) tidak mengirim apa pun ke luar komputer.", "awas")
         else:
             self.privasi.sembunyi()
+        self.pesan_inline.hide()
 
     def _isi_pengaturan(self, a: dict):
         k = self._id()
+        p = PENYEDIA[k]
         a["penyedia"] = k
         a.setdefault("api_key", {})[k] = self.key.text().strip()
-        a.setdefault("alamat", {})[k] = self.alamat.text().strip()
-        a.setdefault("model", {})[k] = self.model.text().strip()
+        a.setdefault("alamat", {})[k] = self.alamat.text().strip() if p["lokal"] else p["alamat"]
+        a.setdefault("model", {})[k] = self.model.currentText().strip()
         return a
 
     def simpan(self):
@@ -101,20 +128,24 @@ class HalAI(Halaman):
         self.ctx.peng.simpan()
         k = self._id()
         if k == "none":
-            self.pesan.tampil("Tersimpan. Aplikasi menilai tanpa AI; mode \"Semua (PG + AI)\" dimatikan.")
+            self._tampil_status("Tersimpan. Aplikasi menilai tanpa AI; mode \"Semua (PG + AI)\" dimatikan.")
         else:
-            self.pesan.tampil(f"Tersimpan. Mode \"Semua\" sekarang memakai {PENYEDIA[k]['nama']}.")
+            self._tampil_status(f"Tersimpan. Mode \"Semua\" sekarang memakai {PENYEDIA[k]['nama']}.")
         self.ctx.berubah.emit()
 
     def tes(self):
         import copy
 
         if self._id() == "none":
-            self.pesan.tampil("Tanpa AI tidak perlu dites: semua dibaca di komputer ini tanpa internet.")
+            self._tampil_status("Tanpa AI tidak perlu koneksi.")
+            return
+        k = self._id()
+        if PENYEDIA[k]["key"] and not self.key.text().strip():
+            self._tampil_status("Isi API key dulu.", galat=True)
             return
         a = self._isi_pengaturan(copy.deepcopy(self.ctx.peng.ai))
         self.b_tes.setEnabled(False)
-        self.pesan.tampil("Menghubungi AI...", "awas")
+        self._tampil_status("Menghubungi AI...")
         self.pekerja = PekerjaTesAI(a)
         self.pekerja.selesai.connect(self._hasil_tes)
         self.pekerja.start()
@@ -122,9 +153,9 @@ class HalAI(Halaman):
     def _hasil_tes(self, ok, teks):
         self.b_tes.setEnabled(True)
         if ok:
-            self.pesan.tampil(f"Terhubung. Model membaca gambar uji sebagai: \"{teks[:60]}\". Klik Simpan untuk memakai.")
+            self._tampil_status(f"Terhubung. Model membaca gambar uji sebagai: \"{teks[:60]}\". Klik Simpan untuk memakai.")
         else:
-            self.pesan.tampil(f"Gagal: {teks}", "galat")
+            self._tampil_status(f"Gagal: {teks}", galat=True)
 
 
 def folder_program() -> Path:
@@ -204,8 +235,10 @@ class HalTentang(Halaman):
                        "guru memilih penyedia AI online di Pengaturan AI.", "kecil")
         tb = QHBoxLayout()
         tb.addWidget(tombol("Buka berkas lisensi", self.lisensi))
-        tb.addWidget(tombol("Cek versi baru", self.cek_versi))
+        self.b_cek_versi = tombol("Cek versi baru", self.cek_versi)
+        tb.addWidget(self.b_cek_versi)
         tb.addStretch(1)
+        self.pekerja_versi = None
         k = kartu(baris(logo, judul, jarak=14), dua, syarat, berkas, tb, jarak=16, margin=24)
         k.setMaximumWidth(860)
         h0 = QWidget()
@@ -219,9 +252,8 @@ class HalTentang(Halaman):
         self.v.addStretch(1)
 
     def _pratinjau_installer(self, nama):
-        """Gambaran halaman pertama installer Windows (Inno Setup), sama seperti rancangan mockup."""
+        """Pratinjau installer Windows (Inno Setup) interaktif 2 langkah, persis seperti mockup."""
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QWidget
 
         w = QWidget()
         v = QVBoxLayout(w)
@@ -230,20 +262,20 @@ class HalTentang(Halaman):
         v.addWidget(label("Pratinjau installer Windows (Inno Setup). Installer Linux menampilkan teks yang sama.",
                           "subjudul"))
         jendela = QFrame()
-        jendela.setStyleSheet("QFrame#jendelaInst { background: white; border: 1px solid #CBD2DC; border-radius: 8px; }")
+        jendela.setStyleSheet("QFrame#jendelaInst { background: white; border: 1px solid #A9B4CC; border-radius: 8px; }")
         jendela.setObjectName("jendelaInst")
         jendela.setFixedWidth(640)
         jv = QVBoxLayout(jendela)
         jv.setContentsMargins(1, 1, 1, 1)
         jv.setSpacing(0)
         atas = QFrame()
-        atas.setStyleSheet("background:#F3F4F6; border-bottom:1px solid #E3E8EF; border-top-left-radius:7px;"
+        atas.setStyleSheet("background:#F3F3F3; border-bottom:1px solid #D0D5DD; border-top-left-radius:7px;"
                            "border-top-right-radius:7px;")
         ah = QHBoxLayout(atas)
-        ah.setContentsMargins(12, 7, 12, 7)
+        ah.setContentsMargins(12, 8, 12, 8)
         ah.addWidget(label(f"Pemasangan {NAMA_APLIKASI} {__version__}", wrap=False))
         ah.addStretch(1)
-        ah.addWidget(label("–     ☐     ×", wrap=False))
+        ah.addWidget(label("–     □     ×", wrap=False))
         for l in atas.findChildren(QLabel):
             l.setStyleSheet("font-size:12px; border:none; background:transparent;")
         jv.addWidget(atas)
@@ -251,6 +283,7 @@ class HalTentang(Halaman):
         badan.setSpacing(0)
         sisi = QFrame()
         sisi.setFixedWidth(160)
+        sisi.setMinimumHeight(300)
         sisi.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0F1B3D, stop:1 #1D4ED8);"
                            "border-bottom-left-radius:7px;")
         sv = QVBoxLayout(sisi)
@@ -261,28 +294,67 @@ class HalTentang(Halaman):
         sv.addWidget(nm)
         badan.addWidget(sisi)
         kanan = QVBoxLayout()
-        kanan.setContentsMargins(22, 22, 22, 16)
+        kanan.setContentsMargins(22, 20, 22, 16)
         kanan.setSpacing(10)
-        j = label("Selamat datang")
-        j.setStyleSheet("font-size:17px; font-weight:700;")
-        kanan.addWidget(j)
-        kanan.addWidget(label(f"Program ini akan memasang <b>{NAMA_APLIKASI} {__version__}</b> di komputer Anda."))
-        kanan.addWidget(label(f"Dibuat oleh <b>{nama}</b>. Gratis untuk semua guru dan sekolah."))
-        kanan.addWidget(label("Tutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.", "subjudul"))
-        kanan.addSpacing(30)
+
+        self.inst_tumpuk = QStackedWidget()
+        # Langkah 1: Selamat datang
+        l1 = QWidget()
+        v1 = QVBoxLayout(l1)
+        v1.setContentsMargins(0, 0, 0, 0)
+        v1.setSpacing(10)
+        j1 = label("Selamat datang")
+        j1.setStyleSheet("font-size:17px; font-weight:700;")
+        v1.addWidget(j1)
+        v1.addWidget(label(f"Program ini akan memasang <b>{NAMA_APLIKASI} {__version__}</b> di komputer Anda."))
+        v1.addWidget(label(f"Dibuat oleh <b>{nama}</b>. Gratis untuk semua guru dan sekolah."))
+        v1.addWidget(label("Tutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.", "subjudul"))
+        v1.addStretch(1)
+        self.inst_tumpuk.addWidget(l1)
+
+        # Langkah 2: Perjanjian lisensi
+        l2 = QWidget()
+        v2 = QVBoxLayout(l2)
+        v2.setContentsMargins(0, 0, 0, 0)
+        v2.setSpacing(10)
+        j2 = label("Perjanjian lisensi")
+        j2.setStyleSheet("font-size:17px; font-weight:700;")
+        v2.addWidget(j2)
+        teks_perjanjian = QPlainTextEdit()
+        teks_perjanjian.setReadOnly(True)
+        teks_perjanjian.setFixedHeight(130)
+        teks_perjanjian.setStyleSheet("font-family:monospace; font-size:11px; background:#FAFAFA; "
+                                      "border:1px solid #D0D5DD; padding:8px;")
+        teks_perjanjian.setPlainText(
+            f"{NAMA_APLIKASI}\n"
+            f"Hak cipta (C) 2026 {', '.join(PEMBUAT_ASLI)}\n\n"
+            "Program ini perangkat lunak bebas: Anda boleh membagikan dan/atau mengubahnya menurut "
+            "GNU General Public License versi 3.\n\n"
+            f"Syarat tambahan (pasal 7b): nama pembuat {nama} wajib dipertahankan di layar Tentang "
+            "serta di berkas LICENSE dan AUTHORS pada setiap salinan dan versi yang diubah.\n\n"
+            "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007 ..."
+        )
+        v2.addWidget(teks_perjanjian)
+        rb = QRadioButton("Saya menerima perjanjian ini")
+        rb.setChecked(True)
+        v2.addWidget(rb)
+        v2.addStretch(1)
+        self.inst_tumpuk.addWidget(l2)
+
+        kanan.addWidget(self.inst_tumpuk, 1)
         g = QFrame()
         g.setFixedHeight(1)
         g.setStyleSheet("background:#E3E8EF;")
         kanan.addWidget(g)
         tb = QHBoxLayout()
         tb.addStretch(1)
-        for teks, nama_t, aktif in (("< Kembali", None, False), ("Berikutnya >", "utama", True), ("Batal", None, True)):
-            b = tombol(teks, nama=nama_t)
-            b.setEnabled(aktif)
-            b.setStyleSheet("padding:5px 14px; border-radius:4px; font-weight:500;")
-            b.setFocusPolicy(Qt.NoFocus)
-            b.setCursor(Qt.ArrowCursor)
+        self.b_inst_kembali = tombol("< Kembali", self._inst_kembali)
+        self.b_inst_lanjut = tombol("Berikutnya >", self._inst_lanjut, "utama")
+        self.b_inst_batal = tombol("Batal", self._inst_kembali)
+        for b in (self.b_inst_kembali, self.b_inst_lanjut, self.b_inst_batal):
+            b.setStyleSheet("padding:6px 16px; border-radius:4px; font-size:13px; font-weight:500;")
             tb.addWidget(b)
+        self._perbarui_inst()
         kanan.addLayout(tb)
         badan.addLayout(kanan, 1)
         jv.addLayout(badan)
@@ -290,15 +362,48 @@ class HalTentang(Halaman):
         v.addStretch(1)
         return w
 
-    def cek_versi(self):
-        if URL_RILIS:
-            from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
+    def _perbarui_inst(self):
+        langkah1 = self.inst_tumpuk.currentIndex() == 0
+        self.b_inst_kembali.setEnabled(not langkah1)
+        self.b_inst_lanjut.setText("Berikutnya >" if langkah1 else "Pasang")
 
-            QDesktopServices.openUrl(QUrl(URL_RILIS))
+    def _inst_kembali(self):
+        self.inst_tumpuk.setCurrentIndex(0)
+        self._perbarui_inst()
+
+    def _inst_lanjut(self):
+        if self.inst_tumpuk.currentIndex() == 0:
+            self.inst_tumpuk.setCurrentIndex(1)
+            self._perbarui_inst()
         else:
-            info(self, "Cek versi baru", f"Versi terpasang: {__version__}.\n\nHalaman unduhan resmi belum tersedia. "
-                                         "Tanyakan versi terbaru kepada pembuat aplikasi.")
+            info(self, "Pratinjau installer", "Ini hanya pratinjau tampilan installer Windows (Inno Setup).")
+
+    def cek_versi(self):
+        if self.pekerja_versi and self.pekerja_versi.isRunning():
+            return
+        self.b_cek_versi.setEnabled(False)
+        self.b_cek_versi.setText("Memeriksa…")
+        self.pekerja_versi = PekerjaCekVersi()
+        self.pekerja_versi.selesai.connect(self._hasil_cek_versi)
+        self.pekerja_versi.start()
+
+    def _hasil_cek_versi(self, hasil):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        self.b_cek_versi.setEnabled(True)
+        self.b_cek_versi.setText("Cek versi baru")
+        if hasil.status == "ada_baru":
+            if tanya(self, "Versi baru tersedia", hasil.pesan):
+                QDesktopServices.openUrl(QUrl(hasil.url))
+        elif hasil.status == "belum_rilis":
+            if tanya(self, "Cek versi baru", hasil.pesan + "\n\nBuka halaman rilis GitHub di browser?"):
+                QDesktopServices.openUrl(QUrl(hasil.url))
+        elif hasil.status == "terbaru":
+            info(self, "Cek versi baru", hasil.pesan)
+        else:
+            if tanya(self, "Cek versi baru", hasil.pesan + "\n\nBuka halaman rilis di browser?"):
+                QDesktopServices.openUrl(QUrl(hasil.url or URL_RILIS))
 
     def _buka(self, nama):
         p = berkas_lisensi(nama)
@@ -312,7 +417,9 @@ class HalTentang(Halaman):
         if p:
             buka(p)
             return
-        t = QPlainTextEdit()
-        t.setReadOnly(True)
-        t.setPlainText("Berkas LICENSE tidak ditemukan di folder program.")
-        t.show()
+        self._jendela_lisensi = QPlainTextEdit()
+        self._jendela_lisensi.setWindowTitle("LICENSE")
+        self._jendela_lisensi.resize(640, 480)
+        self._jendela_lisensi.setReadOnly(True)
+        self._jendela_lisensi.setPlainText("Berkas LICENSE tidak ditemukan di folder program.")
+        self._jendela_lisensi.show()

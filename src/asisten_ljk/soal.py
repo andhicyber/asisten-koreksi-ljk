@@ -1,0 +1,762 @@
+"""Analisis dokumen soal (.pdf, .docx, .txt, gambar) menjadi susunan LJK & usulan kunci jawaban.
+
+Jika penyedia AI aktif, AI membaca isi soal (teks, gambar halaman, atau gabungan keduanya) dan menghasilkan:
+- Nama mapel terdeteksi
+- Susunan soal (PG maks 50, A–C / A–D, Isian maks 20, Uraian maks 10)
+- Usulan kunci PG, isian, dan pedoman uraian
+
+Jika Tanpa AI, parser lokal (offline) membaca struktur soal berbasis teks (.docx, .pdf teks, .txt)
+termasuk penomoran otomatis Word (word/numbering.xml) dan mengekstrak kunci apabila tercantum di dokumen.
+"""
+from __future__ import annotations
+
+import json
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .ai import GalatAI, KlienAI
+from .data import NAMA_DB, Ujian
+from .konfigurasi import aman
+from .lembar import BATAS, nomor_soal
+from .nilai import bobot_otomatis
+
+EKSTENSI_GAMBAR = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+EKSTENSI_SOAL = {".pdf", ".docx", ".txt"} | EKSTENSI_GAMBAR
+MAKS_HALAMAN_GAMBAR = 20
+MAKS_KARAKTER_TEKS = 60000
+
+PROMPT_ANALISIS_SOAL = (
+    "Kamu adalah asisten guru SD di Indonesia. Analisis naskah soal ujian yang diberikan dengan SANGAT TELITI.\n"
+    "Aturan menghitung jumlah soal:\n"
+    "- Hitung HANYA butir soal yang harus dijawab siswa pada tiap bagian: Pilihan Ganda (maks 50), "
+    "Isian Singkat (maks 20), dan Uraian (maks 10).\n"
+    "- JANGAN menghitung teks bacaan/stimulus, judul bagian (I. Pilihan Ganda, II. Isian, III. Uraian), "
+    "petunjuk pengerjaan, contoh soal, atau daftar pernyataan bernomor di dalam sebuah soal "
+    "(misalnya 1) ... 2) ... 3) ... atau (1) (2) (3) yang menjadi bagian dari satu soal).\n"
+    "- Perhatikan bahwa penomoran soal bisa berlanjut (mis. PG 1-20, Isian 21-30, Uraian 31-35) ATAU "
+    "dimulai ulang dari 1 pada setiap bagian (mis. I. PG 1-20, II. Isian 1-10, III. Uraian 1-5). "
+    "Hitung jumlah sebenarnya pada masing-masing jenis soal.\n"
+    "- Tentukan apakah Pilihan Ganda memakai pilihan A-C (\"ABC\") atau A-D (\"ABCD\").\n"
+    "- Deteksi nama mata pelajaran secara singkat (contoh: Matematika, IPAS, Pancasila, B. Indonesia, B. Sunda, PJOK, Seni Budaya).\n"
+    "- Buat usulan kunci jawaban akurat untuk SETIAP nomor soal, urut dari soal pertama sampai terakhir per bagian:\n"
+    "  * pg: daftar objek {\"no\": 1, \"kunci\": \"B\"} sebanyak tepat jumlah_pg (bila 2 jawaban benar, gabung mis. \"AC\").\n"
+    "  * isian: daftar objek {\"no\": 1, \"kunci\": \"fotosintesis\"} sebanyak tepat jumlah_isian (alternatif pisah \" / \").\n"
+    "  * uraian: daftar objek {\"no\": 1, \"kunci\": \"Skor 2 bila ...\"} sebanyak tepat jumlah_uraian.\n"
+    "- Jika di naskah soal sudah tercantum kunci jawaban resmi, utamakan kunci tersebut.\n"
+    "Pastikan len(pg) == jumlah_pg, len(isian) == jumlah_isian, dan len(uraian) == jumlah_uraian.\n"
+    "Jawab HANYA dengan JSON valid tanpa teks lain:\n"
+    "{\n"
+    "  \"mapel\": \"...\",\n"
+    "  \"opsi\": \"ABCD\",\n"
+    "  \"jumlah_pg\": 2,\n"
+    "  \"jumlah_isian\": 1,\n"
+    "  \"jumlah_uraian\": 1,\n"
+    "  \"pg\": [{\"no\": 1, \"kunci\": \"A\"}, {\"no\": 2, \"kunci\": \"B\"}],\n"
+    "  \"isian\": [{\"no\": 1, \"kunci\": \"jawaban 1\"}],\n"
+    "  \"uraian\": [{\"no\": 1, \"kunci\": \"pedoman 1\"}]\n"
+    "}"
+)
+
+
+@dataclass
+class DokumenSoal:
+    teks: str = ""
+    gambar_list: list[np.ndarray] = field(default_factory=list)
+    info_baca: str = ""
+    peringatan: list[str] = field(default_factory=list)
+
+
+@dataclass
+class HasilSoal:
+    mapel: str = ""
+    susunan: dict = field(default_factory=lambda: {"pg": 0, "isian": 0, "uraian": 0, "opsi": "ABCD"})
+    kunci: dict = field(default_factory=lambda: {"pg": {}, "isian": {}, "uraian": {}})
+    sumber: str = "offline"      # "ai" | "offline"
+    catatan: list[str] = field(default_factory=list)
+    info_baca: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Ekstraksi isi dokumen (Word .docx dengan penomoran otomatis, PDF per halaman, gambar)
+# ---------------------------------------------------------------------------
+_NS_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_NS_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+
+
+def _romawi(n: int) -> str:
+    if n <= 0:
+        return str(n)
+    pasangan = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+                (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    hasil = []
+    for nilai, huruf in pasangan:
+        while n >= nilai:
+            hasil.append(huruf)
+            n -= nilai
+    return "".join(hasil)
+
+
+def _format_nomor_word(n: int, fmt: str) -> str:
+    if fmt == "decimal":
+        return str(n)
+    if fmt == "lowerLetter":
+        return chr(ord("a") + ((n - 1) % 26))
+    if fmt == "upperLetter":
+        return chr(ord("A") + ((n - 1) % 26))
+    if fmt == "upperRoman":
+        return _romawi(n)
+    if fmt == "lowerRoman":
+        return _romawi(n).lower()
+    if fmt == "bullet":
+        return "-"
+    return str(n)
+
+
+def _baca_numbering_docx(zf: zipfile.ZipFile) -> tuple[dict, dict, dict]:
+    """Kembalikan (abstract_levels, num_to_abstract, style_numpr) dari numbering.xml & styles.xml."""
+    abstract_levels: dict[str, dict[int, tuple[str, int, str]]] = {}
+    num_to_abstract: dict[str, tuple[str, dict[int, int]]] = {}
+    style_numpr: dict[str, tuple[str, int]] = {}
+
+    if "word/numbering.xml" in zf.namelist():
+        try:
+            nroot = ET.fromstring(zf.read("word/numbering.xml"))
+            for an in nroot.findall(f"{_NS_W}abstractNum"):
+                aid = an.attrib.get(f"{_NS_W}abstractNumId")
+                if not aid:
+                    continue
+                lvls: dict[int, tuple[str, int, str]] = {}
+                for lvl in an.findall(f"{_NS_W}lvl"):
+                    try:
+                        ilvl = int(lvl.attrib.get(f"{_NS_W}ilvl", "0"))
+                    except ValueError:
+                        ilvl = 0
+                    nf = lvl.find(f"{_NS_W}numFmt")
+                    st = lvl.find(f"{_NS_W}start")
+                    lt = lvl.find(f"{_NS_W}lvlText")
+                    fmt = nf.attrib.get(f"{_NS_W}val", "decimal") if nf is not None else "decimal"
+                    try:
+                        start = int(st.attrib.get(f"{_NS_W}val", "1")) if st is not None else 1
+                    except ValueError:
+                        start = 1
+                    ltext = lt.attrib.get(f"{_NS_W}val", f"%{ilvl + 1}.") if lt is not None else f"%{ilvl + 1}."
+                    lvls[ilvl] = (fmt, start, ltext)
+                abstract_levels[aid] = lvls
+            for num in nroot.findall(f"{_NS_W}num"):
+                nid = num.attrib.get(f"{_NS_W}numId")
+                an_ref = num.find(f"{_NS_W}abstractNumId")
+                if not nid or an_ref is None:
+                    continue
+                aid = an_ref.attrib.get(f"{_NS_W}val")
+                overrides: dict[int, int] = {}
+                for ov in num.findall(f"{_NS_W}lvlOverride"):
+                    try:
+                        ilvl = int(ov.attrib.get(f"{_NS_W}ilvl", "0"))
+                    except ValueError:
+                        continue
+                    so = ov.find(f"{_NS_W}startOverride")
+                    if so is not None:
+                        try:
+                            overrides[ilvl] = int(so.attrib.get(f"{_NS_W}val", "1"))
+                        except ValueError:
+                            pass
+                if aid:
+                    num_to_abstract[nid] = (aid, overrides)
+        except ET.ParseError:
+            pass
+
+    if "word/styles.xml" in zf.namelist():
+        try:
+            sroot = ET.fromstring(zf.read("word/styles.xml"))
+            for st in sroot.findall(f"{_NS_W}style"):
+                sid = st.attrib.get(f"{_NS_W}styleId")
+                if not sid:
+                    continue
+                ppr = st.find(f"{_NS_W}pPr")
+                if ppr is None:
+                    continue
+                npr = ppr.find(f"{_NS_W}numPr")
+                if npr is None:
+                    continue
+                nid_el = npr.find(f"{_NS_W}numId")
+                ilvl_el = npr.find(f"{_NS_W}ilvl")
+                if nid_el is not None:
+                    nid = nid_el.attrib.get(f"{_NS_W}val", "0")
+                    try:
+                        ilvl = int(ilvl_el.attrib.get(f"{_NS_W}val", "0")) if ilvl_el is not None else 0
+                    except ValueError:
+                        ilvl = 0
+                    if nid and nid != "0":
+                        style_numpr[sid] = (nid, ilvl)
+        except ET.ParseError:
+            pass
+
+    return abstract_levels, num_to_abstract, style_numpr
+
+
+def _iter_paragraf_tanpa_fallback(elem: ET.Element):
+    """Telusuri seluruh <w:p> sambil melewati <mc:Fallback> agar kotak teks tidak terbaca ganda."""
+    if elem.tag == f"{_NS_MC}Fallback":
+        return
+    if elem.tag == f"{_NS_W}p":
+        yield elem
+        return
+    for anak in elem:
+        yield from _iter_paragraf_tanpa_fallback(anak)
+
+
+def _kumpul_teks_elemen(elem: ET.Element, hasil: list[str]):
+    if elem.tag == f"{_NS_MC}Fallback":
+        return
+    if elem.tag == f"{_NS_W}t" and elem.text:
+        hasil.append(elem.text)
+    elif elem.tag == f"{_NS_W}tab":
+        hasil.append("\t")
+    elif elem.tag == f"{_NS_W}br":
+        hasil.append("\n")
+    else:
+        for anak in elem:
+            _kumpul_teks_elemen(anak, hasil)
+
+
+def ekstrak_teks_docx(path: Path) -> str:
+    """Baca teks dari file .docx termasuk penomoran otomatis Word, tanpa duplikasi mc:Fallback."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            xml_bytes = zf.read("word/document.xml")
+            abstract_levels, num_to_abstract, style_numpr = _baca_numbering_docx(zf)
+    except (OSError, KeyError, zipfile.BadZipFile) as e:
+        raise ValueError(f"Berkas Word (.docx) tidak dapat dibuka: {path.name}") from e
+
+    root = ET.fromstring(xml_bytes)
+    counters: dict[tuple[str, int], int] = {}
+    override_terpakai: set[tuple[str, int]] = set()
+    baris: list[str] = []
+
+    for p in _iter_paragraf_tanpa_fallback(root):
+        potongan: list[str] = []
+        _kumpul_teks_elemen(p, potongan)
+        teks = "".join(potongan).strip()
+        if not teks:
+            continue
+
+        # Rekonstruksi penomoran otomatis Word (jika ada <w:numPr> langsung atau dari gaya paragraf).
+        awalan = ""
+        ppr = p.find(f"{_NS_W}pPr")
+        nid: str | None = None
+        ilvl = 0
+        if ppr is not None:
+            npr = ppr.find(f"{_NS_W}numPr")
+            if npr is not None:
+                nid_el = npr.find(f"{_NS_W}numId")
+                ilvl_el = npr.find(f"{_NS_W}ilvl")
+                nid = nid_el.attrib.get(f"{_NS_W}val") if nid_el is not None else None
+                if ilvl_el is not None:
+                    try:
+                        ilvl = int(ilvl_el.attrib.get(f"{_NS_W}val", "0"))
+                    except ValueError:
+                        ilvl = 0
+            if nid is None:
+                pst = ppr.find(f"{_NS_W}pStyle")
+                if pst is not None:
+                    sid = pst.attrib.get(f"{_NS_W}val", "")
+                    if sid in style_numpr:
+                        nid, ilvl = style_numpr[sid]
+
+        if nid and nid != "0" and nid in num_to_abstract:
+            aid, overrides = num_to_abstract[nid]
+            lvls = abstract_levels.get(aid, {})
+            fmt, start, ltext = lvls.get(ilvl, ("decimal", 1, f"%{ilvl + 1}."))
+            kunci_c = (nid, ilvl)
+            if kunci_c not in counters:
+                if ilvl in overrides and kunci_c not in override_terpakai:
+                    counters[kunci_c] = overrides[ilvl]
+                    override_terpakai.add(kunci_c)
+                else:
+                    counters[kunci_c] = start
+            else:
+                counters[kunci_c] += 1
+            # Reset sub-level yang lebih dalam bila level induk naik
+            for k_lain in list(counters.keys()):
+                if k_lain[0] == nid and k_lain[1] > ilvl:
+                    del counters[k_lain]
+
+            if fmt != "none":
+                penanda = ltext
+                for lv_i in range(ilvl + 1):
+                    placeholder = f"%{lv_i + 1}"
+                    if placeholder in penanda:
+                        f_i, s_i, _ = lvls.get(lv_i, ("decimal", 1, ""))
+                        val_i = counters.get((nid, lv_i), s_i)
+                        penanda = penanda.replace(placeholder, _format_nomor_word(val_i, f_i))
+                penanda = penanda.strip()
+                if penanda and not teks.startswith(penanda):
+                    awalan = penanda + " "
+
+        baris.append(f"{awalan}{teks}")
+    return "\n".join(baris)
+
+
+def ekstrak_teks_pdf(path: Path) -> str:
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(str(path))
+    bagian: list[str] = []
+    try:
+        for i in range(len(pdf)):
+            tp = pdf[i].get_textpage()
+            try:
+                t = tp.get_text_range().strip()
+                if t:
+                    bagian.append(t)
+            finally:
+                tp.close()
+    finally:
+        pdf.close()
+    return "\n\n".join(bagian)
+
+
+def _perkecil(img: np.ndarray, maks_lebar: int = 1280) -> np.ndarray:
+    h, w = img.shape[:2]
+    if w > maks_lebar:
+        f = maks_lebar / float(w)
+        img = cv2.resize(img, (int(w * f), int(h * f)), interpolation=cv2.INTER_AREA)
+    return img
+
+
+def muat_dokumen_soal_rinci(paths: list[Path]) -> DokumenSoal:
+    """Muat berkas soal (.docx, .txt, .pdf per halaman teks/gambar, gambar) beserta ringkasan baca."""
+    teks_list: list[str] = []
+    gambar_list: list[np.ndarray] = []
+    peringatan: list[str] = []
+    jml_hal_teks = 0
+    jml_hal_gambar = 0
+    hal_terlewat = 0
+
+    for p in paths:
+        p = Path(p)
+        ext = p.suffix.lower()
+        if ext == ".docx":
+            t = ekstrak_teks_docx(p)
+            if t.strip():
+                teks_list.append(t)
+                jml_hal_teks += 1
+        elif ext == ".txt":
+            t = p.read_bytes().decode("utf-8-sig", errors="replace")
+            if t.strip():
+                teks_list.append(t)
+                jml_hal_teks += 1
+        elif ext == ".pdf":
+            import pypdfium2 as pdfium
+
+            pdf = pdfium.PdfDocument(str(p))
+            try:
+                for i in range(len(pdf)):
+                    page = pdf[i]
+                    tp = page.get_textpage()
+                    try:
+                        t_hal = tp.get_text_range().strip()
+                    finally:
+                        tp.close()
+                    if len(re.sub(r"\s+", "", t_hal)) >= 80:
+                        teks_list.append(f"--- Halaman {i + 1} ---\n{t_hal}")
+                        jml_hal_teks += 1
+                    else:
+                        if len(gambar_list) < MAKS_HALAMAN_GAMBAR:
+                            g = page.render(scale=150 / 72, grayscale=True).to_numpy()
+                            if g.ndim == 3:
+                                g = cv2.cvtColor(g, cv2.COLOR_BGR2GRAY)
+                            gambar_list.append(_perkecil(np.ascontiguousarray(g)))
+                            jml_hal_gambar += 1
+                        else:
+                            hal_terlewat += 1
+            finally:
+                pdf.close()
+        elif ext in EKSTENSI_GAMBAR:
+            if len(gambar_list) < MAKS_HALAMAN_GAMBAR:
+                data = np.fromfile(str(p), dtype=np.uint8)
+                g = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+                if g is None:
+                    raise ValueError(f"Gambar soal tidak bisa dibuka: {p.name}")
+                gambar_list.append(_perkecil(g))
+                jml_hal_gambar += 1
+            else:
+                hal_terlewat += 1
+        else:
+            raise ValueError(f"Format berkas belum didukung: {p.name}")
+
+    teks = "\n\n".join(t for t in teks_list if t.strip())
+    if len(teks) > MAKS_KARAKTER_TEKS:
+        peringatan.append(
+            f"Naskah sangat panjang ({len(teks):,} karakter); hanya {MAKS_KARAKTER_TEKS:,} karakter pertama "
+            "yang dikirim ke AI. Periksa jumlah soal sebelum menyimpan."
+        )
+    if hal_terlewat > 0:
+        peringatan.append(
+            f"{hal_terlewat} halaman gambar melewati batas maksimum {MAKS_HALAMAN_GAMBAR} halaman dan tidak ikut terbaca."
+        )
+
+    bagian_info: list[str] = []
+    if teks:
+        bagian_info.append(f"{len(teks):,} karakter teks" + (f" ({jml_hal_teks} bagian/halaman)" if jml_hal_teks else ""))
+    if jml_hal_gambar:
+        bagian_info.append(f"{jml_hal_gambar} halaman gambar")
+    info_baca = "Dibaca: " + " + ".join(bagian_info) if bagian_info else ""
+    return DokumenSoal(teks=teks, gambar_list=gambar_list, info_baca=info_baca, peringatan=peringatan)
+
+
+def muat_dokumen_soal(paths: list[Path]) -> tuple[str, list[np.ndarray]]:
+    """Kembalikan (teks_gabungan, daftar_gambar) dari berkas soal yang dipilih guru."""
+    dok = muat_dokumen_soal_rinci(paths)
+    return dok.teks, dok.gambar_list
+
+
+# ---------------------------------------------------------------------------
+# Normalisasi susunan & kunci
+# ---------------------------------------------------------------------------
+def _bangun_hasil(mapel: str, opsi: str, pg_list: list[str], isian_list: list[str], uraian_list: list[str],
+                  sumber: str, catatan: list[str], info_baca: str = "") -> HasilSoal:
+    opsi = "ABC" if str(opsi).upper().strip() == "ABC" else "ABCD"
+    pg_list = pg_list[:BATAS["pg"]]
+    isian_list = isian_list[:BATAS["isian"]]
+    uraian_list = uraian_list[:BATAS["uraian"]]
+
+    if len(pg_list) + len(isian_list) + len(uraian_list) == 0:
+        raise ValueError("Tidak ada soal yang terdeteksi dari berkas tersebut.")
+
+    susunan = {"pg": len(pg_list), "isian": len(isian_list), "uraian": len(uraian_list), "opsi": opsi}
+    no = nomor_soal(susunan)
+    huruf_sah = set(opsi)
+
+    k_pg = {}
+    for n, val in zip(no["pg"], pg_list):
+        bersih = "".join(sorted({c for c in str(val or "").upper() if c in huruf_sah}))
+        k_pg[str(n)] = bersih
+    k_is = {str(n): str(val or "").strip() for n, val in zip(no["isian"], isian_list)}
+    k_ur = {str(n): str(val or "").strip() for n, val in zip(no["uraian"], uraian_list)}
+
+    bobot = bobot_otomatis(susunan)
+    kunci = {"pg": k_pg, "isian": k_is, "uraian": k_ur, "bobot": bobot, "bobot_manual": False}
+    return HasilSoal(mapel=mapel.strip(), susunan=susunan, kunci=kunci, sumber=sumber, catatan=catatan,
+                     info_baca=info_baca)
+
+
+def sesuaikan_hasil_soal(hasil: HasilSoal, pg: int, isian: int, uraian: int, opsi: str) -> HasilSoal:
+    """Sesuaikan jumlah PG/Isian/Uraian atau opsi A-C/A-D sambil mempertahankan kunci yang sudah ada."""
+    pg = max(0, min(BATAS["pg"], int(pg)))
+    isian = max(0, min(BATAS["isian"], int(isian)))
+    uraian = max(0, min(BATAS["uraian"], int(uraian)))
+    opsi = "ABC" if str(opsi).upper().strip() == "ABC" else "ABCD"
+
+    lama_pg = [v for _, v in sorted(hasil.kunci.get("pg", {}).items(), key=lambda x: int(x[0]))]
+    lama_is = [v for _, v in sorted(hasil.kunci.get("isian", {}).items(), key=lambda x: int(x[0]))]
+    lama_ur = [v for _, v in sorted(hasil.kunci.get("uraian", {}).items(), key=lambda x: int(x[0]))]
+
+    pg_list = (lama_pg + [""] * pg)[:pg]
+    is_list = (lama_is + [""] * isian)[:isian]
+    ur_list = (lama_ur + [""] * uraian)[:uraian]
+    return _bangun_hasil(hasil.mapel, opsi, pg_list, is_list, ur_list,
+                         sumber=hasil.sumber, catatan=list(hasil.catatan), info_baca=hasil.info_baca)
+
+
+def _int_aman(val) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return max(0, int(val))
+    m = re.search(r"\d+", str(val))
+    return int(m.group(0)) if m else None
+
+
+def _list_dari_field(val, target_jumlah: int | None = None) -> tuple[list[str], bool]:
+    """Ubah list objek [{'no':1,'kunci':'A'}], list string, atau dict menjadi list berurutan.
+
+    Kembalikan (daftar_kunci, ada_selisih_jumlah).
+    """
+    items: list[str] = []
+    selisih = False
+    if isinstance(val, list):
+        if val and all(isinstance(x, dict) for x in val):
+            terpetakan: dict[int, str] = {}
+            urutan_tanpa_no: list[str] = []
+            for x in val:
+                k_val = str(x.get("kunci", x.get("jawaban", x.get("pedoman", ""))) or "").strip()
+                no_i = _int_aman(x.get("no", x.get("nomor")))
+                if no_i is not None and no_i > 0:
+                    terpetakan[no_i] = k_val
+                else:
+                    urutan_tanpa_no.append(k_val)
+            if terpetakan:
+                kunci_urut = sorted(terpetakan.keys())
+                # Bila nomor terlihat mulai dari 1 (atau 1..N) dan ada target_jumlah, jaga posisi nomor.
+                if target_jumlah and kunci_urut[0] == 1 and kunci_urut[-1] <= target_jumlah:
+                    if len(terpetakan) != target_jumlah:
+                        selisih = True
+                    items = [terpetakan.get(i, "") for i in range(1, target_jumlah + 1)]
+                else:
+                    items = [terpetakan[k] for k in kunci_urut] + urutan_tanpa_no
+            else:
+                items = urutan_tanpa_no
+        else:
+            items = [str(x or "").strip() for x in val]
+    elif isinstance(val, dict):
+        def _kunci_urut(item):
+            m = re.search(r"\d+", str(item[0]))
+            return (int(m.group(0)) if m else 9999, str(item[0]))
+        items = [str(v or "").strip() for _, v in sorted(val.items(), key=_kunci_urut)]
+
+    if target_jumlah is not None and target_jumlah >= 0 and len(items) != target_jumlah:
+        selisih = True
+        if len(items) < target_jumlah:
+            items = items + [""] * (target_jumlah - len(items))
+        else:
+            items = items[:target_jumlah]
+    return items, selisih
+
+
+# ---------------------------------------------------------------------------
+# Parser offline (tanpa AI)
+# ---------------------------------------------------------------------------
+_MAPEL_KENAL = (
+    ("matematika", "Matematika"),
+    ("ipas", "IPAS"),
+    ("ilmu pengetahuan alam", "IPAS"),
+    ("pancasila", "Pancasila"),
+    ("ppkn", "Pancasila"),
+    ("bahasa indonesia", "B. Indonesia"),
+    ("b. indonesia", "B. Indonesia"),
+    ("bahasa sunda", "B. Sunda"),
+    ("b. sunda", "B. Sunda"),
+    ("bahasa inggris", "B. Inggris"),
+    ("b. inggris", "B. Inggris"),
+    ("pjok", "PJOK"),
+    ("pendidikan jasmani", "PJOK"),
+    ("seni budaya", "Seni Budaya"),
+    ("sbdp", "Seni Budaya"),
+    ("pendidikan agama", "Pend. Agama"),
+    ("pai", "Pend. Agama"),
+)
+
+
+def _deteksi_mapel(teks: str, nama_berkas: str = "") -> str:
+    m = re.search(r"(?:mata\s+pelajaran|mapel)\s*[:\-]\s*([^\n]{2,40})", teks, re.I)
+    if m:
+        calon = re.split(r"\s{2,}|\t|\||kelas", m.group(1), maxsplit=1, flags=re.I)[0].strip(" .:-")
+        if calon:
+            return calon
+    gabung = (teks[:1200] + "\n" + nama_berkas).lower()
+    for kata, label_m in _MAPEL_KENAL:
+        if kata in gabung:
+            return label_m
+    return ""
+
+
+def _deteksi_kepala_bagian(line: str) -> str | None:
+    if len(line) > 120:
+        return None
+    low = line.lower()
+    if re.search(r"\b(pilihan\s+ganda|berilah\s+tanda\s+silang|pilihlah\s+jawaban)\b", low):
+        return "pg"
+    if re.search(r"\b(isian|isilah\s+titik|melengkapi|jawaban\s+singkat|jawablah\s+dengan\s+singkat)\b", low):
+        return "isian"
+    if re.search(r"\b(uraian|essay|esai|jawablah\s+pertanyaan|jawablah\s+soal\s+berikut\s+dengan\s+benar)\b", low):
+        return "uraian"
+    return None
+
+
+def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
+                          peringatan: list[str] | None = None) -> HasilSoal:
+    """Deteksi jumlah soal PG/Isian/Uraian, opsi A-C/A-D, dan kunci bila tercantum di dokumen."""
+    if not teks.strip():
+        raise ValueError("Dokumen tidak berisi teks. Aktifkan AI di Pengaturan AI untuk membaca soal berbentuk scan/gambar.")
+
+    mapel = _deteksi_mapel(teks, nama_berkas)
+    bagian = "pg"
+    pg_nos: list[int] = []
+    is_nos: list[int] = []
+    ur_nos: list[int] = []
+    pemisah_bagian: dict[str, str] = {}
+    ada_opsi_d = False
+    kunci_pg_map: dict[int, str] = {}
+    kunci_is_map: dict[int, str] = {}
+    kunci_ur_map: dict[int, str] = {}
+    sub_kunci = "pg"
+
+    for raw in teks.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("--- Halaman "):
+            continue
+        low = line.lower()
+
+        if re.match(r"^(?:kunci\s+jawaban|pembahasan|pedoman\s+penskoran)\b", low):
+            bagian = "kunci"
+            sub_kunci = "pg"
+            continue
+
+        if bagian == "kunci":
+            kep = _deteksi_kepala_bagian(line)
+            if kep:
+                sub_kunci = kep
+                continue
+            for m in re.finditer(r"(?:^|\s)(\d{1,2})\s*[\.\):\-]\s*([A-Da-d](?:/[A-Da-d])?)(?=\s|$|,|;)", line):
+                if sub_kunci == "pg":
+                    kunci_pg_map[int(m.group(1))] = m.group(2).replace("/", "").upper()
+            m_baris = re.match(r"^(\d{1,2})\s*[\.\):\-]\s*(.+)$", line)
+            if m_baris:
+                no_k, isi_k = int(m_baris.group(1)), m_baris.group(2).strip()
+                if sub_kunci == "isian":
+                    kunci_is_map[no_k] = isi_k
+                elif sub_kunci == "uraian":
+                    kunci_ur_map[no_k] = isi_k
+            continue
+
+        kep = _deteksi_kepala_bagian(line)
+        if kep:
+            bagian = kep
+            continue
+
+        # Deteksi opsi D untuk membedakan A-C vs A-D
+        if bagian == "pg" and re.search(r"(?:^|\s)[dD]\s*[\.\)]\s*\S", line):
+            ada_opsi_d = True
+
+        # Deteksi nomor soal di awal baris (mis. "1. ..." atau "12) ...").
+        # Hindari salah hitung sub-poin pernyataan di dalam soal (mis. "1) ..." di dalam soal "5. ...").
+        m_no = re.match(r"^(\d{1,2})\s*([\.\)])\s+\S", line)
+        if m_no:
+            n = int(m_no.group(1))
+            sep = m_no.group(2)
+            if 1 <= n <= 80:
+                target = {"pg": pg_nos, "isian": is_nos, "uraian": ur_nos}[bagian]
+                if not target:
+                    # Soal pertama di suatu bagian wajarnya mulai dari 1 atau lanjutan nomor terakhir bagian sebelumnya
+                    sebelum = max([0] + pg_nos + is_nos + ur_nos)
+                    if n == 1 or (sebelum > 0 and sebelum < n <= sebelum + 3):
+                        target.append(n)
+                        pemisah_bagian[bagian] = sep
+                else:
+                    # Jika bagian ini pakai "1.", abaikan sub-daftar "1)"
+                    if pemisah_bagian.get(bagian) == "." and sep == ")":
+                        continue
+                    terakhir = target[-1]
+                    # Nomor soal dalam satu bagian harus naik berurutan (bukan mundur seperti sub-poin 1, 2, 3)
+                    if terakhir < n <= terakhir + 3:
+                        target.append(n)
+
+    opsi = "ABCD" if ada_opsi_d or not pg_nos else "ABC"
+    pg_list = [kunci_pg_map.get(n, "") for n in pg_nos]
+    is_list = [kunci_is_map.get(n, "") for n in is_nos]
+    ur_list = [kunci_ur_map.get(n, "") for n in ur_nos]
+
+    catatan = list(peringatan or [])
+    catatan.append(
+        "Analisis dilakukan secara offline (Tanpa AI): susunan soal dideteksi otomatis dari teks dokumen."
+    )
+    if not any(pg_list) and not any(is_list):
+        catatan.append(
+            "Kunci jawaban tidak ditemukan di naskah soal. Aktifkan AI di Pengaturan AI untuk membuat usulan kunci "
+            "otomatis, atau isi kunci secara manual di menu Kunci jawaban."
+        )
+    else:
+        catatan.append("Kunci jawaban yang tercantum di naskah ikut terbaca. Periksa kembali di menu Kunci jawaban.")
+
+    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="offline", catatan=catatan, info_baca=info_baca)
+
+
+# ---------------------------------------------------------------------------
+# Analisis via AI (teks, gambar, atau gabungan keduanya)
+# ---------------------------------------------------------------------------
+def _ekstrak_json_soal(jawab: str) -> dict:
+    bersih = re.sub(r"^```(?:json)?\s*|\s*```$", "", (jawab or "").strip(), flags=re.I | re.M)
+    dec = json.JSONDecoder()
+    for i, ch in enumerate(bersih):
+        if ch == "{":
+            try:
+                obj, _ = dec.raw_decode(bersih, i)
+                if isinstance(obj, dict):
+                    return obj
+            except json.JSONDecodeError:
+                continue
+    raise GalatAI("Jawaban AI tidak berisi JSON susunan soal yang valid.")
+
+
+def analisis_soal_ai(teks: str, gambar_list: list[np.ndarray], klien: KlienAI, nama_berkas: str = "",
+                     info_baca: str = "", peringatan: list[str] | None = None) -> HasilSoal:
+    if not klien.aktif:
+        raise GalatAI("Penyedia AI belum aktif.")
+
+    if teks.strip() and gambar_list:
+        potongan = teks[:MAKS_KARAKTER_TEKS]
+        prompt = (
+            f"{PROMPT_ANALISIS_SOAL}\n\n"
+            "Dokumen terdiri dari teks dan beberapa halaman gambar. Gabungkan keduanya tanpa menghitung ganda.\n"
+            f"--- TEKS NASKAH SOAL ---\n{potongan}"
+        )
+        jawab = klien.tanya_multi(prompt, gambar_list)
+    elif teks.strip():
+        potongan = teks[:MAKS_KARAKTER_TEKS]
+        prompt = f"{PROMPT_ANALISIS_SOAL}\n\n--- NASKAH SOAL ---\n{potongan}"
+        jawab = klien.tanya_teks(prompt)
+    elif gambar_list:
+        jawab = klien.tanya_multi(PROMPT_ANALISIS_SOAL, gambar_list)
+    else:
+        raise ValueError("Tidak ada teks maupun gambar yang bisa dibaca dari berkas soal.")
+
+    d = _ekstrak_json_soal(jawab)
+    mapel = str(d.get("mapel") or "").strip() or _deteksi_mapel(teks, nama_berkas)
+    opsi = str(d.get("opsi") or "ABCD").strip().upper()
+
+    j_pg = _int_aman(d.get("jumlah_pg"))
+    j_is = _int_aman(d.get("jumlah_isian"))
+    j_ur = _int_aman(d.get("jumlah_uraian"))
+
+    pg_list, sel_pg = _list_dari_field(d.get("pg"), j_pg)
+    is_list, sel_is = _list_dari_field(d.get("isian"), j_is)
+    ur_list, sel_ur = _list_dari_field(d.get("uraian"), j_ur)
+
+    catatan = list(peringatan or [])
+    catatan.append(
+        f"Susunan soal dan usulan kunci jawaban dibuat otomatis oleh {klien.info['nama']} ({klien.model})."
+    )
+    if sel_pg or sel_is or sel_ur:
+        catatan.append(
+            "Ada selisih antara jumlah soal dan jumlah baris kunci dari AI; periksa jumlah soal di bawah "
+            "dan lengkapi kunci yang masih kosong di menu Kunci jawaban."
+        )
+    catatan.append("Periksa kembali jumlah soal di bawah ini dan tinjau usulan kunci di menu Kunci jawaban sebelum menilai.")
+    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="ai", catatan=catatan, info_baca=info_baca)
+
+
+def analisis_berkas_soal(paths: list[Path], pengaturan_ai: dict | None = None) -> HasilSoal:
+    """Alur lengkap: muat berkas soal -> analisis dengan AI (bila aktif) atau offline parser."""
+    if not paths:
+        raise ValueError("Pilih minimal satu berkas soal terlebih dahulu.")
+    dok = muat_dokumen_soal_rinci(paths)
+    nama_berkas = Path(paths[0]).stem
+    klien = KlienAI(pengaturan_ai or {"penyedia": "none"})
+    if klien.aktif:
+        return analisis_soal_ai(dok.teks, dok.gambar_list, klien, nama_berkas=nama_berkas,
+                                info_baca=dok.info_baca, peringatan=dok.peringatan)
+    return analisis_soal_offline(dok.teks, nama_berkas=nama_berkas,
+                                 info_baca=dok.info_baca, peringatan=dok.peringatan)
+
+
+def terapkan_hasil_soal(folder_kelas: Path, identitas: dict, hasil: HasilSoal,
+                        nama_mapel: str | None = None) -> tuple[Ujian, int, Path, bool]:
+    """Simpan lembar jawab PDF + layout dan usulan kunci jawaban ke data_ujian.db."""
+    mapel = (nama_mapel or hasil.mapel or "").strip()
+    if not mapel:
+        raise ValueError("Isi nama mata pelajaran terlebih dahulu.")
+    folder = Path(folder_kelas) / aman(mapel)
+    if (folder / NAMA_DB).exists():
+        u = Ujian(folder)
+    else:
+        u = Ujian.buat(folder_kelas, mapel, identitas)
+    versi, path_pdf, baru = u.simpan_lembar_jawab(hasil.susunan, identitas)
+    u.simpan_kunci(hasil.kunci)
+    return u, versi, path_pdf, baru

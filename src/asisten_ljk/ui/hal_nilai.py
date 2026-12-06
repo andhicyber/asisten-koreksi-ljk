@@ -4,9 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QHeaderView, QLineEdit,
-                               QListWidget, QProgressBar, QRadioButton, QTabWidget, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QHeaderView, QLineEdit, QListWidget, QProgressBar, QRadioButton, QStackedWidget,
+                               QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..ai import PENYEDIA
 from ..baca import EKSTENSI
@@ -48,8 +48,12 @@ class HalNilai(Halaman):
         super().__init__(ctx)
         self.v.addWidget(kepala_halaman("Nilai lembar baru", "Mapel dikenali dari QR. Halaman 1 dan 2 dipasangkan "
                                                              "lewat No. Absen."))
+        self.tumpuk = QStackedWidget()
+        self.tumpuk.setMaximumWidth(760)
+
+        # --- Tahap 1: Formulir ---
         k = QVBoxLayout()
-        k.setSpacing(12)
+        k.setSpacing(14)
         self.terdeteksi = label("")
         k.addWidget(self.terdeteksi)
         self.daftar = QListWidget()
@@ -74,34 +78,61 @@ class HalNilai(Halaman):
         k.addWidget(label("Yang dinilai", "labelKolom"))
         self.pil_siswa = BarisPil("pilGaris")
         self.pil_siswa.isi([("semua", "Semua siswa"), ("tertentu", "Absen tertentu")], "semua")
-        self.pil_siswa.dipilih.connect(lambda v: self.e_absen.setVisible(v == "tertentu"))
+        self.pil_siswa.dipilih.connect(self._ubah_cakupan)
+        self.l_absen = label("No. Absen", "labelKolom", wrap=False)
         self.e_absen = QLineEdit()
-        self.e_absen.setPlaceholderText("contoh: 3, 5-7")
-        self.e_absen.setFixedWidth(220)
+        self.e_absen.setPlaceholderText("3, 12")
+        self.e_absen.setFixedWidth(120)
+        self.e_absen.setMinimumHeight(40)
+        self.l_absen.hide()
         self.e_absen.hide()
-        k.addWidget(baris(self.pil_siswa, self.e_absen))
+        k.addWidget(baris(self.pil_siswa, self.l_absen, self.e_absen, jarak=10))
         self.b_mulai = tombol("Mulai menilai", self.mulai, "utama")
         self.b_ulang = tombol("Nilai ulang mapel aktif", self.nilai_ulang, "tautan")
         k.addWidget(baris(self.b_mulai, self.b_ulang))
-        self.progres = QProgressBar()
-        self.progres.setRange(0, 100)
-        self.teks_progres = label("", "kecil")
         self.pesan = Pesan()
-        k.addWidget(self.progres)
-        k.addWidget(self.teks_progres)
         k.addWidget(self.pesan)
-        kk = kartu(k, margin=20)
-        kk.setMaximumWidth(780)
-        self.v.addWidget(kk)
+        self.w_form = kartu(k, margin=20)
+        self.tumpuk.addWidget(self.w_form)
+
+        # --- Tahap 2: Sedang berjalan ---
+        self.judul_sibuk = label("Menilai…")
+        self.judul_sibuk.setStyleSheet("font-weight:700; font-size:15px;")
+        self.progres = QProgressBar()
+        self.progres.setObjectName("mini")
+        self.progres.setRange(0, 100)
+        self.progres.setTextVisible(False)
+        self.progres.setFixedHeight(10)
+        self.teks_progres = label("Meluruskan lembar dan membaca QR…", "kecil")
+        self.w_sibuk = kartu(self.judul_sibuk, self.progres, self.teks_progres, jarak=14, margin=24)
+        self.tumpuk.addWidget(self.w_sibuk)
+
+        # --- Tahap 3: Selesai ---
         self.hasil = QWidget()
-        self.hasil.setMaximumWidth(780)
         self.hasil_lay = QVBoxLayout(self.hasil)
         self.hasil_lay.setContentsMargins(0, 0, 0, 0)
-        self.v.addWidget(self.hasil)
+        self.hasil_lay.setSpacing(14)
+        self.tumpuk.addWidget(self.hasil)
+
+        self.v.addWidget(self.tumpuk)
         self.v.addStretch(1)
         self.pekerja = None
         self.mode = "manual"
-        self.progres.hide()
+        self._tahap("form")
+
+    def _tahap(self, nama: str):
+        indeks = {"form": 0, "busy": 1, "done": 2}[nama]
+        self.tumpuk.setCurrentIndex(indeks)
+
+    def _ubah_cakupan(self, v: str):
+        tampil = v == "tertentu"
+        self.l_absen.setVisible(tampil)
+        self.e_absen.setVisible(tampil)
+
+    def reset_form(self):
+        self.progres.setValue(0)
+        self._tahap("form")
+        self.segarkan()
 
     def segarkan(self):
         ai_on = self.ctx.peng.ai.get("penyedia", "none") != "none"
@@ -148,10 +179,10 @@ class HalNilai(Halaman):
         self.b_kosong.setVisible(n_pil > 0)
         bagian = []
         if baru:
-            bagian.append(f"Mapel terdeteksi: <b>{', '.join(mapel)}</b> · {len(baru)} berkas")
+            bagian.append(f"<span style='color:#4B5565'>Mapel terdeteksi:</span> <b>{', '.join(mapel)}</b> · {len(baru)} berkas")
         if n_pil:
             bagian.append(f"{n_pil} berkas dipilih (mapel dikenali dari QR saat dinilai)")
-        self.terdeteksi.setText("<br>".join(bagian) or "Belum ada berkas baru di 2_scan_masuk.")
+        self.terdeteksi.setText("<br>".join(bagian) or "<span style='color:#4B5565'>Belum ada berkas baru di 2_scan_masuk.</span>")
 
     def _tambah(self, paths):
         ada = {self.daftar.item(i).data(Qt.UserRole) for i in range(self.daftar.count())}
@@ -178,23 +209,25 @@ class HalNilai(Halaman):
     def _jalan(self, berkas, folder_target, nilai_ulang=False):
         if self.pekerja and self.pekerja.isRunning():
             return
-        self.ctx.tutup_semua()
-        self.b_mulai.setEnabled(False)
-        self.b_ulang.setEnabled(False)
-        self.progres.show()
-        self.progres.setValue(0)
-        self.pesan.sembunyi()
-        self._bersih_hasil()
         absen = None
         if self.pil_siswa.nilai == "tertentu":
             try:
                 absen = urai_absen(self.e_absen.text())
             except ValueError:
-                self.b_mulai.setEnabled(True)
-                self.b_ulang.setEnabled(True)
-                self.progres.hide()
                 self.pesan.tampil("Tulis No. Absen yang dinilai, misalnya 3, 5-7 (angka 1 sampai 49).", "galat")
                 return
+        self.ctx.tutup_semua()
+        self.b_mulai.setEnabled(False)
+        self.b_ulang.setEnabled(False)
+        self.pesan.sembunyi()
+        self._bersih_hasil()
+        nama_target = Path(folder_target).name if folder_target else (
+            ", ".join(sorted(set(getattr(self, "baru", {}).values()))) or "lembar baru"
+        )
+        self.judul_sibuk.setText(f"Menilai {nama_target} · {MODE.get(self._mode(), self._mode())}")
+        self.progres.setValue(0)
+        self.teks_progres.setText("Meluruskan lembar dan membaca QR…")
+        self._tahap("busy")
         self.pekerja = PekerjaNilai(self.ctx.peng, berkas, folder_target, self._mode(), self.ctx.folder_kelas,
                                     nilai_ulang, absen=absen)
         self.pekerja.kemajuan.connect(lambda p, t: (self.progres.setValue(p), self.teks_progres.setText(t)))
@@ -223,11 +256,14 @@ class HalNilai(Halaman):
         while self.hasil_lay.count():
             w = self.hasil_lay.takeAt(0).widget()
             if w:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
 
     def _gagal(self, teks):
         self.b_mulai.setEnabled(True)
         self.b_ulang.setEnabled(True)
+        self._tahap("form")
         self.pesan.tampil("Penilaian berhenti karena galat:\n" + teks, "galat")
         self.ctx.segarkan()
 
@@ -235,6 +271,9 @@ class HalNilai(Halaman):
         self.b_mulai.setEnabled(True)
         self.b_ulang.setEnabled(True)
         rk = data["ringkasan"]
+        hasil = data["hasil"]
+        self._bersih_hasil()
+
         bagian = []
         if rk.halaman:
             bagian.append(f"{rk.terbaca} dari {rk.halaman} halaman terbaca.")
@@ -248,40 +287,87 @@ class HalNilai(Halaman):
             bagian.append(f"{rk.tidak_dikenali} halaman tidak dikenali (penanda/QR tidak terbaca): pindai ulang.")
         if rk.galat_ai:
             bagian.append(f"{rk.galat_ai} kotak gagal dibaca AI; masuk Periksa jawaban.")
-        self.pesan.tampil(" ".join(bagian) or "Selesai.", "awas" if rk.tidak_dikenali else "ok")
-        for h in data["hasil"]:
-            baris = [f"<b>{h['mapel']}</b> · {MODE.get(h['mode'])} · {h['siswa']} siswa dinilai"]
+
+        tot_siswa = sum(h["siswa"] for h in hasil)
+        tot_lengkap = sum(h.get("lengkap", h["siswa"]) for h in hasil)
+        excel_pertama = hasil[0]["excel"] if hasil else ""
+        nama_excel = Path(excel_pertama).name if excel_pertama else "—"
+
+        # Kartu ringkasan 3 kolom (sesuai mockup)
+        g3 = QHBoxLayout()
+        g3.setSpacing(16)
+        for judul_k, isi_k, besar in (
+            ("Siswa dinilai", str(tot_siswa), True),
+            ("Pasangan hal. 1–2", f"{tot_lengkap} lengkap", True),
+            ("Rekap Excel", nama_excel, False),
+        ):
+            kol_v = QVBoxLayout()
+            kol_v.setSpacing(4)
+            kol_v.addWidget(label(judul_k, "labelKolom"))
+            val = label(isi_k, "angkaBesar" if besar else None)
+            if not besar:
+                val.setStyleSheet("font-size:15px; font-weight:600; margin-top:4px;")
+            kol_v.addWidget(val)
+            g3.addLayout(kol_v, 1)
+        self.hasil_lay.addWidget(kartu(g3, margin=20))
+
+        if bagian:
+            p_info = Pesan()
+            p_info.tampil(" ".join(bagian), "awas" if rk.tidak_dikenali else "ok")
+            self.hasil_lay.addWidget(p_info)
+
+        # Bagian PERHATIAN dengan kartu oranye (sesuai mockup)
+        perhatian = []
+        for h in hasil:
+            m_nama = Path(h["folder"]).name
             if h["kunci_kurang"]:
-                baris.append(f"<span style='color:#B91C1C'>Kunci belum lengkap ({len(h['kunci_kurang'])} nomor). "
-                             "Lengkapi di Kunci jawaban, lalu nilai ulang.</span>")
-            perhatian = []
+                perhatian.append((f"{h['mapel']}: kunci belum lengkap ({len(h['kunci_kurang'])} nomor)",
+                                  "Isi kunci", "kunci", m_nama))
             if h["kembar"]:
-                perhatian.append(("Pilih lembar kembar", f"{h['kembar']} No. Absen punya lembar kembar", "kembar"))
+                perhatian.append((f"{h['kembar']} No. Absen punya lembar kembar ({h['mapel']})",
+                                  "Pilih lembar", "kembar", m_nama))
             if h["absen"]:
-                perhatian.append(("Perbaiki No. Absen", f"{h['absen']} lembar No. Absen kosong/ragu", "absen"))
+                perhatian.append((f"{h['absen']} lembar No. Absen kosong/ragu ({h['mapel']})",
+                                  "Perbaiki", "absen", m_nama))
             if h["tanpa_koreksi"]:
-                perhatian.append(("Validasi", f"{h['tanpa_koreksi']} lembar tanpa tanda koreksi guru", "validasi"))
+                perhatian.append((f"{h['tanpa_koreksi']} lembar tanpa tanda koreksi guru ({h['mapel']})",
+                                  "Validasi", "validasi", m_nama))
             if h["cek"]:
-                perhatian.append(("Periksa", f"{h['cek']} jawaban perlu dicek", "periksa"))
-            isi = [label("<br>".join(baris))]
-            for teks_b, teks, hal in perhatian:
-                row = QHBoxLayout()
-                row.addWidget(label("PERHATIAN: " + teks), 1)
-                row.addWidget(tombol(teks_b, lambda _=False, hh=hal, m=Path(h["folder"]).name:
-                                     (self.ctx.pilih_mapel(m), self.ke.emit(hh))))
-                w = QWidget()
-                w.setLayout(row)
-                isi.append(w)
-            tb = QHBoxLayout()
-            tb.addWidget(tombol("Buka Excel", lambda _=False, p=h["excel"]: buka(p), "utama"))
-            tb.addWidget(tombol("Lihat rekap", lambda _=False, m=Path(h["folder"]).name:
-                                (self.ctx.pilih_mapel(m), self.ke.emit("rekap"))))
-            tb.addStretch(1)
-            w = QWidget()
-            w.setLayout(tb)
-            isi.append(w)
-            self.hasil_lay.addWidget(kartu(*isi, margin=12))
+                perhatian.append((f"{h['cek']} jawaban perlu dicek ({h['mapel']})",
+                                  "Periksa", "periksa", m_nama))
+
+        if perhatian:
+            lbl_p = label("PERHATIAN")
+            lbl_p.setStyleSheet("font-size:13px; font-weight:700; color:#9A3412;")
+            self.hasil_lay.addWidget(lbl_p)
+            for teks, cta, hal_tujuan, m_nama in perhatian:
+                box = QFrame()
+                box.setObjectName("bannerOranye")
+                bh = QHBoxLayout(box)
+                bh.setContentsMargins(16, 12, 16, 12)
+                bh.setSpacing(12)
+                bh.addWidget(label(teks), 1)
+                bh.addWidget(tombol(cta, lambda _=False, hh=hal_tujuan, mm=m_nama:
+                                    (self.ctx.pilih_mapel(mm), self.ke.emit(hh)), "oranyeUtama"))
+                self.hasil_lay.addWidget(box)
+
+        tb = QHBoxLayout()
+        tb.setSpacing(10)
+        if excel_pertama:
+            tb.addWidget(tombol("Buka Excel", lambda _=False, p=excel_pertama: buka(p)))
+        elif hasil:
+            tb.addWidget(tombol("Buka Rekap", lambda: self.ke.emit("rekap")))
+        tb.addWidget(tombol("Nilai lagi", self.reset_form, "abuLembut"))
+        if hasil:
+            tb.addWidget(tombol("Lihat rekap", lambda _=False, mm=Path(hasil[0]["folder"]).name:
+                                (self.ctx.pilih_mapel(mm), self.ke.emit("rekap")), "tautan"))
+        tb.addStretch(1)
+        w_tb = QWidget()
+        w_tb.setLayout(tb)
+        self.hasil_lay.addWidget(w_tb)
+
         self.daftar.clear()
+        self._tahap("done")
         self.ctx.segarkan()
         self.segarkan()
 
@@ -481,12 +567,10 @@ class HalRekap(Halaman):
             atas.setToolTip(f"Benar {angka(benar)} dari {len(jml)} siswa")
             sv.addWidget(atas)
             bar = QProgressBar()
-            bar.setObjectName("mini")
+            bar.setObjectName("miniOranye" if pct < 50 else "miniBiru")
             bar.setRange(0, 100)
             bar.setValue(pct)
             bar.setTextVisible(False)
-            if pct < 50:
-                bar.setStyleSheet("QProgressBar::chunk { background: #E8590C; border-radius: 4px; }")
             sv.addWidget(bar)
             self.grid_analisis.addWidget(sel, i // 3, i % 3)
         for c in range(3):
@@ -530,7 +614,10 @@ class HalRekap(Halaman):
         while self.grid_analisis.count():
             it = self.grid_analisis.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                w = it.widget()
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
 
     @staticmethod
     def _potongan(u, it):

@@ -15,10 +15,11 @@ from .hal_dasar import Halaman
 BARU = "__baru__"
 # Mapel SD Kurikulum Merdeka, ditawarkan sebagai usulan bila belum dibuat (nama tetap bisa diubah guru).
 MAPEL_SD = ("Pancasila", "B. Indonesia", "Matematika", "IPAS", "PJOK", "Seni Budaya", "B. Inggris",
-            "Pend. Agama", "B. Daerah")
+            "Pend. Agama", "B. Sunda")
 SAMA = {"ppkn": "pancasila", "pendidikanpancasila": "pancasila", "bahasaindonesia": "bindonesia",
         "mtk": "matematika", "sbdp": "senibudaya", "senidanbudaya": "senibudaya", "bahasainggris": "binggris",
-        "pai": "pendagama", "pendidikanagama": "pendagama", "bahasadaerah": "bdaerah"}
+        "pai": "pendagama", "pendidikanagama": "pendagama",
+        "bahasasunda": "bsunda", "basasunda": "bsunda", "bahasadaerah": "bsunda", "bdaerah": "bsunda"}
 
 
 def _kunci_nama(t: str) -> str:
@@ -55,7 +56,7 @@ class HalLembar(Halaman):
         self.nama = QLineEdit()
         self.nama.setPlaceholderText("contoh: Pancasila")
         self.nama.setMinimumHeight(40)
-        self.nama.textChanged.connect(lambda _: self._timer.start(500))
+        self.nama.textChanged.connect(lambda _: self._ubah())
         self.kelas = label("", "kotakAbu", wrap=False)
         self.kelas.setMinimumHeight(40)
         atas = QHBoxLayout()
@@ -90,6 +91,7 @@ class HalLembar(Halaman):
         g.addWidget(pemisah())
         self.info = label("", "kecil")
         self.info.setStyleSheet("font-size:13px; color:#4B5565; line-height:150%;")
+        self.info.setMinimumHeight(96)
         g.addWidget(self.info)
         self.pesan = Pesan()
         g.addWidget(self.pesan)
@@ -150,9 +152,9 @@ class HalLembar(Halaman):
         self._isi_ulang = False
         if self.mapel and self.ctx.ujian(self.mapel).versi_terakhir():
             self.catatan_lama.tampil(
-                f"Lembar <b>{self.ctx.ujian(self.mapel).mapel}</b> pernah dibuat, tetapi tetap bisa diubah dan dibuat "
+                f"Lembar <b>{self.ctx.ujian(self.mapel).mapel}</b> pernah dicetak, tetapi tetap bisa diubah dan dibuat "
                 "ulang. Jika susunan soal diubah, aplikasi menyimpannya sebagai versi baru dengan QR berbeda, sehingga "
-                "lembar lama yang sudah dikerjakan siswa tetap bisa dinilai.", "awas")
+                "lembar lama yang sudah dikerjakan siswa tetap bisa dinilai.", "oranye")
         else:
             self.catatan_lama.sembunyi()
         self._ubah()
@@ -204,7 +206,10 @@ class HalLembar(Halaman):
         while self.pratinjau.count():
             it = self.pratinjau.takeAt(0)
             if it and it.widget():
-                it.widget().deleteLater()
+                w = it.widget()
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         try:
             sus = self.susunan()
             _, pdf = buat_lembar(None, ujian_id="CONTOH", versi=1, mapel=self.nama.text() or "Mapel",
@@ -216,7 +221,7 @@ class HalLembar(Halaman):
         doc = pdfium.PdfDocument(pdf)
         try:
             for i in range(len(doc)):
-                g = doc[i].render(scale=0.5, grayscale=True).to_numpy()
+                g = doc[i].render(scale=0.41, grayscale=True).to_numpy()
                 l = QLabel()
                 l.setPixmap(pixmap_dari(g))
                 l.setStyleSheet("background: white; border: none;")
@@ -278,7 +283,7 @@ class HalLembar(Halaman):
         self.ctx.berubah.emit()
         self.pil.isi(_pil_mapel(self.ctx, True), self.mapel)
         self._pilih(self.mapel)
-        self.pesan.tampil(teks)
+        self.pesan.tampil(teks, "biru")
         return True
 
     def buka_pdf(self):
@@ -335,8 +340,10 @@ class HalKunci(Halaman):
         self.pesan = Pesan()
         self.v.addWidget(self.pesan)
         self.ringkas = label("", wrap=False)
-        self.v.addWidget(baris(self.ringkas, tombol("Ubah susunan di Buat lembar jawab", lambda: self.ke.emit("lembar"),
-                                                    "tautan")))
+        self.lencana_ubah = chip("ikut perubahan lembar", "biru")
+        self.lencana_ubah.hide()
+        self.v.addWidget(baris(self.ringkas, self.lencana_ubah,
+                               tombol("Ubah susunan di Buat lembar jawab", lambda: self.ke.emit("lembar"), "tautan")))
         # Bobot
         self.bobot, self.ket_bobot = {}, {}
         gb = QHBoxLayout()
@@ -399,6 +406,8 @@ class HalKunci(Halaman):
         while grid.count():
             w = grid.takeAt(0).widget()
             if w:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
 
     def _pilih(self, m):
@@ -411,6 +420,7 @@ class HalKunci(Halaman):
         sus = u.susunan() if u else None
         if not sus:
             self.ringkas.setText("Belum ada lembar jawab. Buat dulu di menu Buat lembar jawab.")
+            self.lencana_ubah.hide()
             for k in (self.k_pg, self.k_is, self.k_ur):
                 k.hide()
             return
@@ -418,8 +428,10 @@ class HalKunci(Halaman):
         self.sus = sus
         kunci = u.kunci()
         opsi = sus.get("opsi", "ABCD")
-        self.ringkas.setText(f"Susunan dari lembar jawab (versi {u.versi_terakhir()}):&nbsp;&nbsp;<b>{sus['pg']} PG "
+        versi_akhir = u.versi_terakhir() or 1
+        self.ringkas.setText(f"Susunan dari lembar jawab:&nbsp;&nbsp;<b>{sus['pg']} PG "
                              f"({opsi[0]}–{opsi[-1]}) · {sus['isian']} isian · {sus['uraian']} uraian</b>")
+        self.lencana_ubah.setVisible(versi_akhir > 1)
         no = nomor_soal(sus)
         huruf_bagian = iter("ABC")
         for k, kartu_k, judul in (("pg", self.k_pg, "Pilihan ganda"), ("isian", self.k_is, "Isian"),
@@ -451,7 +463,7 @@ class HalKunci(Halaman):
             e.setPlaceholderText("Ketik jawaban")
             e.setMinimumHeight(40)
             self.e_isian[n] = e
-            r, c = divmod(idx, 3)
+            r, c = divmod(idx, 2)
             nl = label(f"<b>{n}</b>", wrap=False)
             nl.setFixedWidth(26)
             self.grid_is.addWidget(nl, r, c * 2)

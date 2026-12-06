@@ -78,6 +78,8 @@ class Penilai:
         skor = []
         for u in calon:
             for v in u.daftar_versi():
+                if v <= 0:
+                    continue
                 t = self.templat(u, v)
                 if k.hal and k.hal <= len(t):
                     skor.append((baca.kemiripan_templat(k.lurus, t[k.hal - 1]), u, v))
@@ -88,7 +90,21 @@ class Penilai:
             return skor[0][1], skor[0][2]
         return None
 
-    # -- impor --
+    def _tebak_mapel_lama(self, qr_mentah: str, calon: list[Ujian]) -> Ujian | None:
+        """Cocokkan QR format lama (mis. 'ASAS-SUNDA-K3|KOSONG|1') dengan mapel yang ada."""
+        if not calon:
+            return None
+        kode = (qr_mentah.split("|")[0] if qr_mentah else "").lower()
+        bagian_kode = [t for t in kode.replace("_", "-").split("-") if len(t) >= 3]
+        for u in calon:
+            m_low = u.mapel.lower()
+            if any(t in m_low for t in bagian_kode):
+                return u
+        for u in calon:
+            sus = u.susunan() or {}
+            if sus.get("pg") == 15 and sus.get("isian") == 10 and sus.get("uraian") == 5:
+                return u
+        return calon[0] if len(calon) == 1 else None
     def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None,
               absen: set[int] | None = None) -> Ringkasan:
         """absen: bila diisi, hanya lembar dengan No. Absen ini yang dinilai; lainnya dilewati (tetap 'baru')."""
@@ -116,15 +132,21 @@ class Penilai:
                     continue
                 k = baca.kenali(gray)
                 u, versi = None, None
-                if k.qr:
-                    u = self.ujian_dari_id(k.qr[0])
-                    versi = k.qr[1]
-                    if u and target and u.ujian_id != target.ujian_id:
-                        rk.pesan.append(f"{path.name} hal. {idx + 1}: lembar mapel {u.mapel}, bukan {target.mapel}")
-                if u is None and k.berhasil:
-                    tebak = self._tebak_tanpa_qr(k, [x for x in calon if x.daftar_versi()])
-                    if tebak:
-                        u, versi = tebak
+                if k.format_lama and k.berhasil:
+                    u = target or self._tebak_mapel_lama(k.qr_mentah, calon)
+                    if u is not None:
+                        layout_lama = baca.layout_empat_sudut(u.susunan())
+                        versi = u.simpan_layout_lama(layout_lama)
+                else:
+                    if k.qr:
+                        u = self.ujian_dari_id(k.qr[0])
+                        versi = k.qr[1]
+                        if u and target and u.ujian_id != target.ujian_id:
+                            rk.pesan.append(f"{path.name} hal. {idx + 1}: lembar mapel {u.mapel}, bukan {target.mapel}")
+                    if u is None and k.berhasil:
+                        tebak = self._tebak_tanpa_qr(k, [x for x in calon if any(v > 0 for v in x.daftar_versi())])
+                        if tebak:
+                            u, versi = tebak
                 if u is None or not k.berhasil or versi not in u.daftar_versi():
                     rk.tidak_dikenali += 1
                     tujuan = (target.folder / "4_cek_gagal_scan" / "tidak_terbaca") if target else folder_tidak_dikenali
@@ -141,11 +163,16 @@ class Penilai:
                     sudah_disalin[u.ujian_id] = self._salin_asli(u, path, sidik)
                 L = u.layout(versi)
                 hal = k.hal
-                if k.qr and k.qr[2] != hal:
-                    rk.pesan.append(f"{path.name}: halaman QR ({k.qr[2]}) beda dengan penanda ({hal})")
-                tmpl = self.templat(u, versi)
-                halaman = baca.Halaman(k.lurus, tmpl[hal - 1], L["halaman"][str(hal)])
-                bacaan = baca.baca_isi_halaman(halaman, L["susunan"].get("opsi", "ABCD"))
+                if k.format_lama:
+                    bacaan = baca.baca_isi_halaman_lama(k.lurus, L["halaman"][str(hal)], L["susunan"].get("opsi", "ABCD"))
+                    info_lurus = f"format 4-sudut ({k.jumlah_penanda} titik), QR {k.qr_mentah}"
+                else:
+                    if k.qr and k.qr[2] != hal:
+                        rk.pesan.append(f"{path.name}: halaman QR ({k.qr[2]}) beda dengan penanda ({hal})")
+                    tmpl = self.templat(u, versi)
+                    halaman = baca.Halaman(k.lurus, tmpl[hal - 1], L["halaman"][str(hal)])
+                    bacaan = baca.baca_isi_halaman(halaman, L["susunan"].get("opsi", "ABCD"))
+                    info_lurus = f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {'ya' if k.qr else 'tidak (dicocokkan)'}"
                 if absen is not None and bacaan.get("no_absen") not in absen:
                     rk.dilewati += 1
                     continue
@@ -155,7 +182,7 @@ class Penilai:
                     berkas_asli=sudah_disalin[u.ujian_id], halaman_berkas=idx, sidik=sid, versi=versi, hal=hal,
                     absen=bacaan.get("no_absen"), absen_status=bacaan.get("absen_status"),
                     bacaan=bacaan, tanda_guru=kekuatan_tanda_guru(bacaan),
-                    pelurusan=f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {'ya' if k.qr else 'tidak (dicocokkan)'}")
+                    pelurusan=info_lurus)
                 rel = Path("3_terbaca") / f"lembar_{lid}.jpg"
                 baca.simpan_jpg(u.folder / rel, k.lurus)
                 u.ubah_lembar(lid, berkas_lurus=str(rel))
@@ -230,6 +257,9 @@ def _peta_tinta(u: Ujian, l: dict, tmpl_cache: dict) -> np.ndarray | None:
     if not l["berkas_lurus"] or not path.exists():
         return None
     img = baca.baca_jpg(path)
+    if l["versi"] == 0:
+        tinta = (img < 180).astype(np.float32)
+        return cv2.resize(cv2.GaussianBlur(tinta, (9, 9), 0), None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
     kunci = (l["versi"], l["hal"])
     if kunci not in tmpl_cache:
         tmpl_cache[kunci] = cv2.erode(baca.render_templat(u.pdf(l["versi"]))[l["hal"] - 1], np.ones((5, 5), np.uint8))
