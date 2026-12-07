@@ -12,6 +12,10 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
@@ -39,9 +43,12 @@ PROMPT_ANALISIS_SOAL = (
     "- JANGAN menghitung teks bacaan/stimulus, judul bagian (I. Pilihan Ganda, II. Isian, III. Uraian), "
     "petunjuk pengerjaan, contoh soal, atau daftar pernyataan bernomor di dalam sebuah soal "
     "(misalnya 1) ... 2) ... 3) ... atau (1) (2) (3) yang menjadi bagian dari satu soal).\n"
-    "- Perhatikan bahwa penomoran soal bisa berlanjut (mis. PG 1-20, Isian 21-30, Uraian 31-35) ATAU "
-    "dimulai ulang dari 1 pada setiap bagian (mis. I. PG 1-20, II. Isian 1-10, III. Uraian 1-5). "
-    "Hitung jumlah sebenarnya pada masing-masing jenis soal.\n"
+    "- Perhatikan bahwa penomoran soal bisa berlanjut (mis. PG 1-20, Isian 21-30, Uraian 31-35), "
+    "dimulai ulang dari 1 pada setiap bagian, atau kadang salah cetak nomor (mis. Uraian tertulis 23-27 "
+    "padahal Isian berakhir di 30). Urutan bagian juga bisa bebas (mis. Bagian I Isian sebelum Bagian II PG) "
+    "dan jenis soal yang sama bisa muncul di lebih dari satu bagian (mis. Bagian I Isian 1-5 + Bagian III Isian 26-35 = 15 isian). "
+    "Abaikan watermark pemindai (seperti 'Dipindai dengan CamScanner') dan nomor baris tabel di dalam soal. "
+    "Hitung jumlah butir soal sebenarnya pada masing-masing jenis soal.\n"
     "- Tentukan apakah Pilihan Ganda memakai pilihan A-C (\"ABC\") atau A-D (\"ABCD\").\n"
     "- Deteksi nama mata pelajaran secara singkat (contoh: Matematika, IPAS, Pancasila, B. Indonesia, B. Sunda, PJOK, Seni Budaya).\n"
     "- Buat usulan kunci jawaban akurat untuk SETIAP nomor soal, urut dari soal pertama sampai terakhir per bagian:\n"
@@ -417,6 +424,134 @@ def muat_dokumen_soal(paths: list[Path]) -> tuple[str, list[np.ndarray]]:
     return dok.teks, dok.gambar_list
 
 
+_PS_WIN_OCR = r"""
+param([string]$Manifest)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime] | Out-Null
+
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+
+function Await-WinRT($op, $resultType) {
+    $task = $asTaskGeneric.MakeGenericMethod($resultType).Invoke($null, @($op))
+    $task.Wait() | Out-Null
+    return $task.Result
+}
+
+$ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $ocr) {
+    $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
+    if ($langs.Count -gt 0) {
+        $ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($langs[0])
+    }
+}
+if ($null -eq $ocr) { exit 2 }
+
+$paths = Get-Content -LiteralPath $Manifest -Encoding UTF8
+$idx = 0
+foreach ($path in $paths) {
+    if ([string]::IsNullOrWhiteSpace($path)) { continue }
+    $idx++
+    Write-Output "--- Halaman $idx ---"
+    $fs = [System.IO.File]::OpenRead($path)
+    try {
+        $ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($fs)
+        try {
+            $decoder = Await-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])
+            $bitmap = Await-WinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+            $res = Await-WinRT ($ocr.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+            $items = @()
+            foreach ($line in $res.Lines) {
+                $minY = 999999.0; $minX = 999999.0
+                foreach ($w in $line.Words) {
+                    if ($w.BoundingRect.Y -lt $minY) { $minY = $w.BoundingRect.Y }
+                    if ($w.BoundingRect.X -lt $minX) { $minX = $w.BoundingRect.X }
+                }
+                $items += [PSCustomObject]@{ Y = $minY; X = $minX; Text = $line.Text }
+            }
+            $sorted = $items | Sort-Object @{Expression={$_.Y}}, @{Expression={$_.X}}
+            $curY = -999.0; $buf = @()
+            foreach ($it in $sorted) {
+                if ($buf.Count -gt 0 -and [Math]::Abs($it.Y - $curY) -le 12) {
+                    $buf += $it
+                } else {
+                    if ($buf.Count -gt 0) {
+                        Write-Output ((($buf | Sort-Object X) | ForEach-Object { $_.Text }) -join " ")
+                    }
+                    $buf = @($it)
+                    $curY = $it.Y
+                }
+            }
+            if ($buf.Count -gt 0) {
+                Write-Output ((($buf | Sort-Object X) | ForEach-Object { $_.Text }) -join " ")
+            }
+        } finally { $ras.Dispose() }
+    } finally { $fs.Dispose() }
+}
+"""
+
+
+def ocr_gambar_offline(gambar_list: list[np.ndarray]) -> str:
+    """Ekstrak teks dari halaman scan/gambar secara offline (Windows OCR bawaan / Tesseract di Linux)."""
+    if not gambar_list:
+        return ""
+    if sys.platform == "win32":
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td_p = Path(td)
+                ps_file = td_p / "ocr.ps1"
+                ps_file.write_text(_PS_WIN_OCR, encoding="utf-8")
+                img_paths: list[str] = []
+                for i, g in enumerate(gambar_list):
+                    p = td_p / f"hal_{i + 1}.png"
+                    ok, buf = cv2.imencode(".png", g)
+                    if ok:
+                        p.write_bytes(buf.tobytes())
+                        img_paths.append(str(p))
+                if not img_paths:
+                    return ""
+                manifest = td_p / "daftar.txt"
+                manifest.write_text("\n".join(img_paths), encoding="utf-8")
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                proc = subprocess.run(
+                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_file), str(manifest)],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    timeout=max(60, 15 * len(img_paths)), creationflags=flags,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    return proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return ""
+
+    tess = shutil.which("tesseract")
+    if tess:
+        bagian: list[str] = []
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td_p = Path(td)
+                for i, g in enumerate(gambar_list):
+                    p = td_p / f"hal_{i + 1}.png"
+                    ok, buf = cv2.imencode(".png", g)
+                    if not ok:
+                        continue
+                    p.write_bytes(buf.tobytes())
+                    proc = subprocess.run(
+                        [tess, str(p), "stdout", "--psm", "6"],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                    )
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        bagian.append(f"--- Halaman {i + 1} ---\n{proc.stdout.strip()}")
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "\n\n".join(bagian)
+    return ""
+
+
 # ---------------------------------------------------------------------------
 # Normalisasi susunan & kunci
 # ---------------------------------------------------------------------------
@@ -545,33 +680,65 @@ _MAPEL_KENAL = (
 
 
 def _deteksi_mapel(teks: str, nama_berkas: str = "") -> str:
-    m = re.search(r"(?:mata\s+pelajaran|mapel)\s*[:\-]\s*([^\n]{2,40})", teks, re.I)
+    m = re.search(r"(?:mata\s+pelajaran|mapel)\s*(?:[:\-]|\s)\s*([^\n]{2,50})", teks, re.I)
     if m:
-        calon = re.split(r"\s{2,}|\t|\||kelas", m.group(1), maxsplit=1, flags=re.I)[0].strip(" .:-")
+        calon = re.split(
+            r"\s{2,}|\t|\||\b(?:kelas|semester|alokasi|waktu|hari|tanggal|nama|fase)\b",
+            m.group(1), maxsplit=1, flags=re.I,
+        )[0].strip(" .:-")
         if calon:
             return calon
-    gabung = (teks[:1200] + "\n" + nama_berkas).lower()
+    gabung = (teks[:1500] + "\n" + nama_berkas).lower()
     for kata, label_m in _MAPEL_KENAL:
         if kata in gabung:
             return label_m
     return ""
 
 
+_PREFIKS_BAGIAN = r"^(?:(?:bagian|romawi)\s+)?(?:(?:[ivxil1]{1,4}|[a-d])\s*[\.\):\-]\s*)?"
+
+
 def _deteksi_kepala_bagian(line: str) -> str | None:
-    if len(line) > 120:
+    if len(line) > 140:
         return None
-    low = line.lower()
-    if re.search(r"\b(pilihan\s+ganda|berilah\s+tanda\s+silang|pilihlah\s+jawaban)\b", low):
+    low = line.lower().strip()
+    # Judul bagian harus berada di awal baris (setelah opsional nomor romawi/huruf seperti I., II., III., IV., A.),
+    # bukan kata di tengah kalimat soal (mis. "untuk melengkapi kalimat di atas adalah ...").
+    if re.match(
+        _PREFIKS_BAGIAN
+        + r"(?:soal\s+)?(?:pilihan\s+ganda|berilah\s+tanda\s+silang|pilihlah\s+jawaban|pilih\s+salah\s+sahiji)\b",
+        low,
+    ) or re.match(_PREFIKS_BAGIAN + r".{0,45}\b(?:tanda\s+silang|cakra)\s*\(\s*x\s*\)", low):
         return "pg"
-    if re.search(r"\b(isian|isilah\s+titik|melengkapi|jawaban\s+singkat|jawablah\s+dengan\s+singkat)\b", low):
+    if re.match(
+        _PREFIKS_BAGIAN
+        + r"(?:soal\s+)?(?:isian|[i1l\[]s[i1l/][l1/]?[aen]h\s+(?:[\(\[]?[tl]i[lt]ik|dengan|soal|pertanyaan|kolom|jawaban)|"
+        r"jawablah\s+[\(\[]?[tl]i[lt]ik|"
+        r"lengkapilah|melengkapi\s+(?:kalimat|pernyataan|titik)|jawaban\s+singkat|jawablah\s+dengan\s+singkat|"
+        r"eusian\s+(?:titik|ku\s+jawaban|soal))\b",
+        low,
+    ):
         return "isian"
-    if re.search(r"\b(uraian|essay|esai|jawablah\s+pertanyaan|jawablah\s+soal\s+berikut\s+dengan\s+benar)\b", low):
+    if re.match(
+        _PREFIKS_BAGIAN
+        + r"(?:soal\s+)?(?:uraian|essay|esai|jawablah\s+(?:pertanyaan|soal)|pigaw[eé]\s+soal|kerjakan\s+soal)\b",
+        low,
+    ):
         return "uraian"
     return None
 
 
+def _normalisasi_awal_nomor(line: str) -> str:
+    """Rapikan salah baca OCR yang umum pada nomor soal di awal baris (mis. 'I.', 'IO.', 'I I.')."""
+    s = re.sub(r"^([Il])\s*([\.\)])(?=\s|$|[A-Za-z\(])", r"1\2", line)
+    s = re.sub(r"^([Il1]\s*[Oo0])\s*([\.\)])(?=\s|$|[A-Za-z\(])", r"10\2", s)
+    s = re.sub(r"^([Il1]\s+[Il1]|[Il]1|1[Il])\s*([\.\)])(?=\s|$|[A-Za-z\(])", r"11\2", s)
+    s = re.sub(r"^([2-8])[Oo]\s*([\.\)])(?=\s|$|[A-Za-z\(])", r"\g<1>0\2", s)
+    return s
+
+
 def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
-                          peringatan: list[str] | None = None) -> HasilSoal:
+                          peringatan: list[str] | None = None, sumber_ocr: bool = False) -> HasilSoal:
     """Deteksi jumlah soal PG/Isian/Uraian, opsi A-C/A-D, dan kunci bila tercantum di dokumen."""
     if not teks.strip():
         raise ValueError("Dokumen tidak berisi teks. Aktifkan AI di Pengaturan AI untuk membaca soal berbentuk scan/gambar.")
@@ -581,7 +748,10 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
     pg_nos: list[int] = []
     is_nos: list[int] = []
     ur_nos: list[int] = []
-    pemisah_bagian: dict[str, str] = {}
+    blok_saat_ini: list[int] = []
+    pemisah_blok = ""
+    punya_kepala_bagian = False
+    terakhir_global = 0
     ada_opsi_d = False
     kunci_pg_map: dict[int, str] = {}
     kunci_is_map: dict[int, str] = {}
@@ -593,10 +763,14 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
         if not line or line.startswith("--- Halaman "):
             continue
         low = line.lower()
+        if "dipindai dengan camscanner" in low or "scanned with camscanner" in low:
+            continue
 
         if re.match(r"^(?:kunci\s+jawaban|pembahasan|pedoman\s+penskoran)\b", low):
             bagian = "kunci"
             sub_kunci = "pg"
+            blok_saat_ini = []
+            pemisah_blok = ""
             continue
 
         if bagian == "kunci":
@@ -619,34 +793,65 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
         kep = _deteksi_kepala_bagian(line)
         if kep:
             bagian = kep
+            blok_saat_ini = []
+            pemisah_blok = ""
+            punya_kepala_bagian = True
             continue
 
         # Deteksi opsi D untuk membedakan A-C vs A-D
         if bagian == "pg" and re.search(r"(?:^|\s)[dD]\s*[\.\)]\s*\S", line):
             ada_opsi_d = True
 
-        # Deteksi nomor soal di awal baris (mis. "1. ..." atau "12) ...").
+        # Deteksi nomor soal di awal baris (mis. "1. ...", "12) ...", "29.Jieun", atau "6." saja).
+        # Pada teks hasil OCR, spasi sesudah titik kadang hilang sebelum angka soal (mis. "24.6 km", "25.15.000 m").
         # Hindari salah hitung sub-poin pernyataan di dalam soal (mis. "1) ..." di dalam soal "5. ...").
-        m_no = re.match(r"^(\d{1,2})\s*([\.\)])\s+\S", line)
+        line_no = _normalisasi_awal_nomor(line)
+        m_no = re.match(r"^(\d{1,2})\s*([\.\)])(?:\s|$|[A-Za-z\.\(])", line_no)
+        if m_no is None and sumber_ocr and blok_saat_ini:
+            m_padat = re.match(r"^(\d{1,2})(\.)\d", line_no)
+            if m_padat and blok_saat_ini[-1] < int(m_padat.group(1)) <= blok_saat_ini[-1] + 2:
+                m_no = m_padat
         if m_no:
             n = int(m_no.group(1))
             sep = m_no.group(2)
             if 1 <= n <= 80:
                 target = {"pg": pg_nos, "isian": is_nos, "uraian": ur_nos}[bagian]
-                if not target:
-                    # Soal pertama di suatu bagian wajarnya mulai dari 1 atau lanjutan nomor terakhir bagian sebelumnya
-                    sebelum = max([0] + pg_nos + is_nos + ur_nos)
-                    if n == 1 or (sebelum > 0 and sebelum < n <= sebelum + 3):
+                if not blok_saat_ini:
+                    # Soal pertama di suatu bagian wajarnya mulai dari 1 (atau 2 bila #1 terlewat OCR)
+                    # atau lanjutan nomor terakhir bagian sebelumnya (termasuk bila jenis soal muncul 2x).
+                    if n == 1:
+                        blok_saat_ini.append(1)
+                        target.append(1)
+                        pemisah_blok = sep
+                        terakhir_global = max(terakhir_global, 1)
+                    elif sumber_ocr and n == 2 and terakhir_global == 0:
+                        blok_saat_ini.extend([1, 2])
+                        target.extend([1, 2])
+                        pemisah_blok = sep
+                        terakhir_global = 2
+                    elif terakhir_global > 0 and terakhir_global < n <= terakhir_global + 3:
+                        tambahan = list(range(terakhir_global + 1, n + 1)) if sumber_ocr else [n]
+                        blok_saat_ini.extend(tambahan)
+                        target.extend(tambahan)
+                        pemisah_blok = sep
+                        terakhir_global = max(terakhir_global, n)
+                    elif punya_kepala_bagian and len(line_no) >= 12:
+                        # Tangani salah cetak penomoran di awal bagian baru (mis. Uraian mulai dari 23 setelah Isian 30).
+                        blok_saat_ini.append(n)
                         target.append(n)
-                        pemisah_bagian[bagian] = sep
+                        pemisah_blok = sep
+                        terakhir_global = max(terakhir_global, n)
                 else:
                     # Jika bagian ini pakai "1.", abaikan sub-daftar "1)"
-                    if pemisah_bagian.get(bagian) == "." and sep == ")":
+                    if pemisah_blok == "." and sep == ")":
                         continue
-                    terakhir = target[-1]
+                    terakhir = blok_saat_ini[-1]
                     # Nomor soal dalam satu bagian harus naik berurutan (bukan mundur seperti sub-poin 1, 2, 3)
                     if terakhir < n <= terakhir + 3:
-                        target.append(n)
+                        tambahan = list(range(terakhir + 1, n + 1)) if sumber_ocr else [n]
+                        blok_saat_ini.extend(tambahan)
+                        target.extend(tambahan)
+                        terakhir_global = max(terakhir_global, n)
 
     opsi = "ABCD" if ada_opsi_d or not pg_nos else "ABC"
     pg_list = [kunci_pg_map.get(n, "") for n in pg_nos]
@@ -654,9 +859,15 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
     ur_list = [kunci_ur_map.get(n, "") for n in ur_nos]
 
     catatan = list(peringatan or [])
-    catatan.append(
-        "Analisis dilakukan secara offline (Tanpa AI): susunan soal dideteksi otomatis dari teks dokumen."
-    )
+    if sumber_ocr:
+        catatan.append(
+            "Analisis dilakukan secara offline dengan OCR bawaan (Tanpa AI): susunan soal dideteksi otomatis "
+            "dari hasil scan/gambar. Periksa kembali jumlah soal sebelum menyimpan."
+        )
+    else:
+        catatan.append(
+            "Analisis dilakukan secara offline (Tanpa AI): susunan soal dideteksi otomatis dari teks dokumen."
+        )
     if not any(pg_list) and not any(is_list):
         catatan.append(
             "Kunci jawaban tidak ditemukan di naskah soal. Aktifkan AI di Pengaturan AI untuk membuat usulan kunci "
@@ -733,7 +944,7 @@ def analisis_soal_ai(teks: str, gambar_list: list[np.ndarray], klien: KlienAI, n
 
 
 def analisis_berkas_soal(paths: list[Path], pengaturan_ai: dict | None = None) -> HasilSoal:
-    """Alur lengkap: muat berkas soal -> analisis dengan AI (bila aktif) atau offline parser."""
+    """Alur lengkap: muat berkas soal -> analisis dengan AI (bila aktif) atau offline parser (+ OCR gambar)."""
     if not paths:
         raise ValueError("Pilih minimal satu berkas soal terlebih dahulu.")
     dok = muat_dokumen_soal_rinci(paths)
@@ -742,8 +953,17 @@ def analisis_berkas_soal(paths: list[Path], pengaturan_ai: dict | None = None) -
     if klien.aktif:
         return analisis_soal_ai(dok.teks, dok.gambar_list, klien, nama_berkas=nama_berkas,
                                 info_baca=dok.info_baca, peringatan=dok.peringatan)
-    return analisis_soal_offline(dok.teks, nama_berkas=nama_berkas,
-                                 info_baca=dok.info_baca, peringatan=dok.peringatan)
+    teks = dok.teks
+    info_baca = dok.info_baca
+    sumber_ocr = False
+    if dok.gambar_list:
+        teks_ocr = ocr_gambar_offline(dok.gambar_list)
+        if teks_ocr.strip():
+            teks = "\n\n".join(t for t in (teks, teks_ocr) if t.strip())
+            sumber_ocr = True
+            info_baca = (info_baca + " · OCR offline") if info_baca else "Dibaca: OCR offline"
+    return analisis_soal_offline(teks, nama_berkas=nama_berkas, info_baca=info_baca,
+                                 peringatan=dok.peringatan, sumber_ocr=sumber_ocr)
 
 
 def terapkan_hasil_soal(folder_kelas: Path, identitas: dict, hasil: HasilSoal,

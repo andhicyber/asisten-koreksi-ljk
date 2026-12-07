@@ -21,4 +21,9 @@
 - Menu dropdown **LJK** di sidebar: memuat **Upload soal**, **Buat lembar jawab**, **Kunci jawaban**, dan **Nilai lembar baru**.
 - Halaman **Upload soal**: unggah naskah soal (PDF, Word `.docx`, `.txt`, atau gambar/scan) untuk membuat lembar jawab
   PDF & susunan soal serta usulan kunci jawaban secara otomatis (tetap dapat diubah di Buat lembar jawab dan Kunci jawaban).
-- Uji otomatis lengkap (32 pengujian: alur OMR, ketahanan cacat ekstrem & benchmark 40 lembar, AI, Upload soal & format Excel siswa, serta seluruh 14 layar GUI).
+  Kini mendukung **OCR offline bawaan Windows** (tanpa AI) untuk membaca naskah soal hasil scan/CamScanner.
+- Kompatibilitas LJK 4-sudut (format lama): mendukung tata letak dinamis hingga **30 PG** (termasuk 20 PG Bahasa Indonesia),
+  deteksi coretan pensil isian serta coret/angka `1`/`2` pensil pada uraian, pembaca QR lebih tahan bintik scan B&W, dan
+  pembacaan bulatan yang memperhitungkan latar scan hitam-putih (B&W).
+- Uji otomatis lengkap (41 pengujian: alur OMR, ketahanan cacat ekstrem & benchmark 40 lembar, AI, Upload soal + OCR offline,
+  LJK 4-sudut 15/20 PG & koreksi pensil, format Excel siswa, mode portabel, serta seluruh 14 layar GUI).

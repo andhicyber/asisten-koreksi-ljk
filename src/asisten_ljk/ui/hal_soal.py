@@ -211,8 +211,8 @@ class HalSoal(Halaman):
             self.b_ke_ai.hide()
         else:
             self.info_mode.tampil(
-                "Mode Tanpa AI: aplikasi tetap membaca susunan soal dari file teks (.docx, .pdf teks, .txt) "
-                "serta kunci jika tertulis di dokumen. Untuk soal hasil scan/gambar atau pembuatan kunci otomatis, "
+                "Mode Tanpa AI: aplikasi mendeteksi susunan soal otomatis dari file teks (.docx, .pdf, .txt) "
+                "maupun hasil scan/CamScanner (OCR bawaan). Untuk membuat usulan kunci jawaban otomatis, "
                 "aktifkan AI di Pengaturan AI.",
                 "awas",
             )

@@ -1286,7 +1286,7 @@ class Component extends DCLogic {
     const us = {
       noAI,
       modeBg: noAI ? '#FFFBEB' : '#E8EEFC', modeBorder: noAI ? '#F59E0B' : '#1D4ED8', modeFg: noAI ? '#78350F' : '#1E3A8A',
-      modeText: noAI ? 'Mode Tanpa AI: mendeteksi susunan soal dari file teks (.docx, .pdf teks, .txt). Aktifkan AI di Pengaturan AI untuk membaca scan gambar & membuat kunci otomatis.' : 'Mode AI aktif (' + aiSaved.label + ' · ' + curModel + '): susunan lembar jawab & usulan kunci PG, isian, dan uraian dibuat otomatis.',
+      modeText: noAI ? 'Mode Tanpa AI: aplikasi mendeteksi susunan soal otomatis dari file teks (.docx, .pdf, .txt) maupun hasil scan/CamScanner (OCR bawaan). Untuk membuat usulan kunci jawaban otomatis, aktifkan AI di Pengaturan AI.' : 'Mode AI aktif (' + aiSaved.label + ' · ' + curModel + '): susunan lembar jawab & usulan kunci PG, isian, dan uraian dibuat otomatis.',
       files: S.usFiles || [], hasFiles: (S.usFiles || []).length > 0,
       pilih: set({ usFiles: ['1.png', '2.png', '3.png', '4.png'], usAnalyzed: false, usSaved: false }),
       kosong: set({ usFiles: [], usAnalyzed: false, usSaved: false }),

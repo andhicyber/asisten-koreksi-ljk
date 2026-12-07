@@ -15,6 +15,7 @@ Langkah per gambar:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 
 import cv2
@@ -455,6 +456,7 @@ _DST_LAMA_PT = {
 }
 T_BULAT_LAMA = 0.28
 T_BULAT_LAMA_RAGU = 0.16
+T_BULAT_LAMA_TITIK = 0.11
 
 
 def urai_qr_lama(teks: str) -> tuple[str, int] | None:
@@ -471,13 +473,13 @@ def urai_qr_lama(teks: str) -> tuple[str, int] | None:
     return bagian[0], hal
 
 
-def _cari_empat_sudut(gray: np.ndarray) -> dict[str, np.ndarray]:
+def _cari_empat_sudut(gray: np.ndarray, qr_pusat: np.ndarray | None = None) -> dict[str, np.ndarray]:
     """Cari 4 kotak hitam pekat di sudut kertas (mengabaikan pola kotak QR)."""
     h, w = gray.shape
     pad = 12
     g = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
     kertas = max(140.0, float(np.percentile(gray, 90)))
-    ambang = int(min(170, kertas * 0.62))
+    ambang = int(min(185, kertas * 0.68))
     _, bw = cv2.threshold(g, ambang, 255, cv2.THRESH_BINARY_INV)
     contours, _ = cv2.findContours(bw, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     terbaik: dict[str, tuple[float, np.ndarray]] = {}
@@ -488,25 +490,32 @@ def _cari_empat_sudut(gray: np.ndarray) -> dict[str, np.ndarray]:
             continue
         rasio_sisi = cw / float(ch)
         isi = area / float(cw * ch)
-        if not (0.65 <= rasio_sisi <= 1.55) or isi < 0.72:
+        # Kotak sudut atas yang sedikit terpotong tepi pemindai punya isi lebih rendah.
+        min_isi = 0.50 if y <= pad + 4 else 0.72
+        if not (0.60 <= rasio_sisi <= 1.65) or isi < min_isi:
             continue
-        # Harus pekat di bagian tengah (membedakan kotak sudut dari kotak penanda QR).
+        # Harus gelap di bagian tengah (tahan cetakan/fotokopi pucat, beda dari pola QR).
         ix0, iy0 = x + cw // 4, y + ch // 4
         ix1, iy1 = x + (3 * cw) // 4, y + (3 * ch) // 4
-        if g[iy0:iy1, ix0:ix1].mean() > kertas * 0.45:
+        if g[iy0:iy1, ix0:ix1].mean() > kertas * 0.65:
             continue
         cx, cy = (x - pad) + cw / 2.0, (y - pad) + ch / 2.0
+        # Abaikan kotak penanda sudut di dalam QR kanan atas.
+        if qr_pusat is not None and math.hypot(cx - float(qr_pusat[0]), cy - float(qr_pusat[1])) < w * 0.08:
+            continue
         tag = None
-        if cx < w * 0.09 and cy < h * 0.08:
+        if cx < w * 0.08 and cy < h * 0.07:
             tag = "TL"
-        elif cx > w * 0.91 and cy < h * 0.08:
+        elif cx > w * 0.92 and cy < h * 0.07:
             tag = "TR"
-        elif cx < w * 0.09 and cy > h * 0.90:
+        elif cx < w * 0.08 and cy > h * 0.91:
             tag = "BL"
-        elif cx > w * 0.91 and cy > h * 0.90:
+        elif cx > w * 0.92 and cy > h * 0.91:
             tag = "BR"
         if tag is not None:
-            skor = area * isi
+            sudut_xy = {"TL": (0.0, 0.0), "TR": (float(w), 0.0), "BL": (0.0, float(h)), "BR": (float(w), float(h))}[tag]
+            jarak = math.hypot(cx - sudut_xy[0], cy - sudut_xy[1])
+            skor = isi * 1000.0 - jarak
             if tag not in terbaik or skor > terbaik[tag][0]:
                 terbaik[tag] = (skor, np.array([cx, cy], dtype=np.float32))
     return {k: v[1] for k, v in terbaik.items()}
@@ -520,10 +529,13 @@ def _deteksi_qr_kanan_atas(gray: np.ndarray) -> tuple[str, np.ndarray | None]:
     if crop.size == 0:
         return "", None
     _, otsu = cv2.threshold(cv2.GaussianBlur(crop, (3, 3), 0), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    close3 = cv2.morphologyEx(crop, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     varian = [
         (crop, 1.0),
         (otsu, 1.0),
         (cv2.resize(crop, None, fx=0.6, fy=0.6, interpolation=cv2.INTER_AREA), 0.6),
+        (close3, 1.0),
+        (cv2.resize(cv2.GaussianBlur(crop, (3, 3), 0), None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA), 0.5),
     ]
     det1 = cv2.QRCodeDetector()
     det2 = getattr(cv2, "QRCodeDetectorAruco", None)
@@ -546,14 +558,14 @@ def _deteksi_qr_kanan_atas(gray: np.ndarray) -> tuple[str, np.ndarray | None]:
 
 def luruskan_empat_sudut(gray: np.ndarray) -> Kenal:
     """Luruskan lembar LJK format lama (4 kotak sudut hitam + 1 QR kanan atas, tahan 1-2 sudut atas terpotong)."""
-    sudut = _cari_empat_sudut(gray)
-    if len(sudut) < 2:
-        return Kenal(False, pesan="Penanda 4 sudut tidak ditemukan")
     qr_teks, qr_pusat = _deteksi_qr_kanan_atas(gray)
     parsed = urai_qr_lama(qr_teks)
     if parsed is None:
         return Kenal(False, pesan="Bukan format LJK 4-sudut")
     _, hal = parsed
+    sudut = _cari_empat_sudut(gray, qr_pusat)
+    if len(sudut) < 2:
+        return Kenal(False, pesan="Penanda 4 sudut tidak ditemukan")
 
     if qr_pusat is not None:
         sudut["QR"] = qr_pusat.astype(np.float32)
@@ -582,17 +594,17 @@ def luruskan_empat_sudut(gray: np.ndarray) -> Kenal:
 
 
 def layout_empat_sudut(susunan: dict | None = None) -> dict:
-    """Bangun layout kanonik (pt) untuk LJK format lama 4-sudut (maks 15 PG, 10 isian, 5 uraian)."""
+    """Bangun layout kanonik (pt) untuk LJK format lama 4-sudut (dinamis hingga 30 PG, 16 isian, 10 uraian)."""
     sus = susunan or {"pg": 15, "isian": 10, "uraian": 5, "opsi": "ABCD"}
-    n_pg = min(15, max(0, int(sus.get("pg", 15))))
-    n_is = min(10, max(0, int(sus.get("isian", 10))))
-    n_ur = min(5, max(0, int(sus.get("uraian", 5))))
+    n_pg = min(30, max(0, int(sus.get("pg", 15))))
+    n_is = min(16, max(0, int(sus.get("isian", 10))))
+    n_ur = min(10, max(0, int(sus.get("uraian", 5))))
     opsi = "ABC" if str(sus.get("opsi", "ABCD")).upper() == "ABC" else "ABCD"
     sus_bersih = {"pg": n_pg, "isian": n_is, "uraian": n_ur, "opsi": opsi}
 
     absen = {
-        "puluhan": {str(i): [round(110.5 + i * 20.48, 2), 110.2, 14.3] for i in range(5)},
-        "satuan": {str(i): [round(110.5 + i * 20.48, 2), 131.2, 14.3] for i in range(10)},
+        "puluhan": {str(i): [round(110.5 + i * 20.36, 2), 110.7, 14.3] for i in range(5)},
+        "satuan": {str(i): [round(110.5 + i * 20.36, 2), 131.4, 14.3] for i in range(10)},
     }
 
     kolom_pg_x = [
@@ -600,34 +612,45 @@ def layout_empat_sudut(susunan: dict | None = None) -> dict:
         [261.3, 294.8, 328.2, 361.3],
         [450.3, 483.5, 516.7, 550.0],
     ]
-    baris_pg_y = [213.3, 249.8, 286.2, 322.7, 359.2]
+    baris_pg = max(1, math.ceil(n_pg / 3)) if n_pg > 0 else 0
     pg: dict[str, dict] = {}
     for idx in range(n_pg):
-        kol_i, bar_i = idx // 5, idx % 5
+        kol_i, bar_i = idx // baris_pg, idx % baris_pg
+        y_pg = round(213.5 + bar_i * 36.6, 2)
         pg[str(idx + 1)] = {
-            h: [kolom_pg_x[kol_i][hi], baris_pg_y[bar_i], 18.5]
+            h: [kolom_pg_x[kol_i][hi], y_pg, 18.5]
             for hi, h in enumerate(opsi)
         }
 
+    baris_is = max(1, math.ceil(n_is / 2)) if n_is > 0 else 0
+    geser_pg = (baris_pg - 5) * 36.8 if n_pg > 0 else -184.0
+    y_awal_is = 443.5 + geser_pg
     isian: dict[str, dict] = {}
     for idx in range(n_is):
         no = n_pg + idx + 1
-        kol_i, bar_i = idx // 5, idx % 5
+        kol_i, bar_i = (0, idx) if idx < baris_is else (1, idx - baris_is)
         x_kotak = 74.5 if kol_i == 0 else 337.0
         x_no = 38.0 if kol_i == 0 else 300.0
-        y_kotak = round((443.5 if kol_i == 0 else 444.0) + bar_i * 48.8, 2)
+        y_kotak = round((y_awal_is if kol_i == 0 else y_awal_is + 0.5) + bar_i * 48.8, 2)
         isian[str(no)] = {
             "kotak": [x_kotak, y_kotak, 216.5, 34.2],
             "nomor": [x_no, round(y_kotak + 1.0, 2), 30.0, 27.0],
         }
 
-    uraian_y = [
+    uraian_y_baku = [
         (193.5, 73.8),
         (283.5, 73.8),
         (373.7, 72.6),
         (462.3, 102.7),
         (581.3, 81.0),
     ]
+    if n_ur <= len(uraian_y_baku):
+        uraian_y = uraian_y_baku[:n_ur]
+    else:
+        gap = 16.3
+        avail = (H - 70.0 - 196.0) * ((H - 34.0) / (H - 48.0))
+        h_box = min(101.8, (avail - gap * (n_ur - 1)) / n_ur)
+        uraian_y = [(round(193.5 + i * (h_box + gap), 1), round(h_box, 1)) for i in range(n_ur)]
     uraian: dict[str, dict] = {}
     for idx in range(n_ur):
         no = n_pg + n_is + idx + 1
@@ -638,12 +661,24 @@ def layout_empat_sudut(susunan: dict | None = None) -> dict:
             "skor": {},
         }
 
+    blok_hal1 = [{"nama": "absen", "kotak": [40.0, 95.0, 380.0, 62.0]}]
+    if pg:
+        blok_hal1.append({"nama": "pg-1", "kotak": [35.0, 200.0, 540.0, round(max(190.0, baris_pg * 36.8 + 10.0), 1)]})
+    if isian:
+        blok_hal1.append({
+            "nama": f"isian-{n_pg + 1}",
+            "kotak": [32.0, round(y_awal_is - 10.0, 1), 530.0, round(max(60.0, baris_is * 48.8 + 15.0), 1)],
+        })
+    blok_hal2 = [{"nama": "absen", "kotak": [40.0, 95.0, 380.0, 62.0]}]
+    if uraian:
+        blok_hal2.append({"nama": f"uraian-{n_pg + n_is + 1}", "kotak": [32.0, 185.0, 526.0, 488.0]})
+
     return {
         "format_lama": True,
         "susunan": sus_bersih,
         "halaman": {
-            "1": {"absen": absen, "pg": pg, "isian": isian, "uraian": {}, "blok": []},
-            "2": {"absen": absen, "pg": {}, "isian": {}, "uraian": uraian, "blok": []},
+            "1": {"absen": absen, "pg": pg, "isian": isian, "uraian": {}, "blok": blok_hal1},
+            "2": {"absen": absen, "pg": {}, "isian": {}, "uraian": uraian, "blok": blok_hal2},
         },
     }
 
@@ -664,16 +699,33 @@ def _isi_lingkaran_lama(norm: np.ndarray, rect_pt) -> float:
 
 
 def _pilih_bulatan_lama(rasio: dict[str, float]) -> tuple[str, str]:
-    disilang = [k for k, r in rasio.items() if r >= T_BULAT_LAMA]
-    ragu = [k for k, r in rasio.items() if T_BULAT_LAMA_RAGU <= r < T_BULAT_LAMA]
-    if len(disilang) == 1 and not ragu:
-        return disilang[0], "ok"
-    if not disilang and not ragu:
+    if not rasio:
         return "", "kosong"
-    terbesar = max(rasio, key=rasio.get)
+    urut = sorted(rasio.items(), key=lambda kv: kv[1], reverse=True)
+    terbesar, maks = urut[0]
+    kedua = urut[1][1] if len(urut) >= 2 else 0.0
+    # Latar bulatan kosong (pada scan hitam-putih/B&W, huruf/angka cetakan di dalam
+    # lingkaran kosong bisa terbaca ~0.16..0.21; pada scan abu-abu umumnya ~0.04..0.09).
+    latar = min(0.22, float(np.median([v for _, v in urut[2:]]))) if len(urut) >= 3 else 0.0
+
+    disilang = [k for k, r in rasio.items() if r >= T_BULAT_LAMA]
+    ragu = [
+        k for k, r in rasio.items()
+        if T_BULAT_LAMA_RAGU <= r < T_BULAT_LAMA and (r - latar) >= 0.08
+    ]
+    if len(disilang) == 1:
+        if not ragu or (maks >= 0.55 and kedua < 0.24 and (maks - kedua) >= 0.40):
+            return disilang[0], "ok"
+        return disilang[0], "ragu"
     if len(disilang) > 1:
         return terbesar, "ganda"
-    return terbesar, "ragu"
+    if ragu:
+        return terbesar, "ragu"
+    # Siswa kadang hanya memberi titik kecil di tengah bulatan (0.11..0.16): usulkan sebagai ragu
+    # bila memang menonjol di atas latar bulatan kosong.
+    if maks >= T_BULAT_LAMA_TITIK and (maks - latar) >= 0.06:
+        return terbesar, "ragu"
+    return "", "kosong"
 
 
 def _tinta_kotak_lama(norm: np.ndarray, rect_pt, inset_pt: float = 4.5, ambang: int = 185) -> float:
@@ -684,6 +736,267 @@ def _tinta_kotak_lama(norm: np.ndarray, rect_pt, inset_pt: float = 4.5, ambang: 
     y1 = min(norm.shape[0], int(round((y + h - inset_pt) * SKALA)))
     patch = norm[y0:y1, x0:x1]
     return float((patch < ambang).mean()) if patch.size else 0.0
+
+
+def _coret_isian_lama(norm: np.ndarray, el: dict) -> float:
+    """Deteksi garis coret pensil/pulpen guru pada nomor soal isian format lama.
+
+    Nomor tercetak selalu menempati pita vertikal tipis (~23 px) di tengah koridor
+    nomor. Coretan guru memanjang melampaui batas atas dan/atau bawah angka tercetak,
+    sehingga tahan terhadap perbedaan kepekatan cetakan maupun pensil tipis.
+    """
+    kx, ky, _kw, kh = el["kotak"]
+    x0 = max(0, int(round((kx - 36.0) * SKALA)))
+    x1 = min(norm.shape[1], int(round((kx - 5.5) * SKALA)))
+    y0 = max(0, int(round((ky - 10.0) * SKALA)))
+    y1 = min(norm.shape[0], int(round((ky + kh + 10.0) * SKALA)))
+    patch = norm[y0:y1, x0:x1]
+    if patch.size == 0:
+        return 0.0
+    ph, pw = patch.shape
+
+    bg = float(np.percentile(patch, 90))
+    diff = np.clip(bg - patch.astype(np.float32), 0, 255)
+
+    # 1. Kunci pita vertikal angka tercetak (tinggi baku ~23 px pada 216 dpi).
+    cx0, cx1 = int(pw * 0.20), int(pw * 0.90)
+    dark_core = diff[:, cx0:cx1] >= 75
+    row_sum = dark_core.sum(axis=1)
+    mid_y = int(round((10.0 + 16.0) * SKALA))
+    win_y0, win_y1 = max(0, mid_y - 26), min(ph, mid_y + 26)
+    h_dig = 23
+    best_s, best_y = -1, max(0, mid_y - h_dig // 2)
+    for yy in range(win_y0, max(win_y0 + 1, win_y1 - h_dig)):
+        s = int(row_sum[yy:yy + h_dig].sum())
+        if s > best_s:
+            best_s, best_y = s, yy
+    dig_y0, dig_y1 = best_y, min(ph - 1, best_y + h_dig)
+
+    col_sum = dark_core[dig_y0:dig_y1 + 1, :].sum(axis=0)
+    act_x = np.where(col_sum >= 2)[0]
+    if len(act_x) >= 4:
+        dig_x0 = cx0 + int(act_x[0])
+        dig_x1 = cx0 + int(act_x[-1])
+        if dig_x1 - dig_x0 > 54:
+            cx_d = (dig_x0 + dig_x1) // 2
+            dig_x0, dig_x1 = max(0, cx_d - 24), min(pw - 1, cx_d + 24)
+    else:
+        dig_x0, dig_x1 = int(pw * 0.30), int(pw * 0.80)
+
+    # 2. Masker tinta + pensil tipis (selisih >= 18 dari kertas lokal).
+    ink = (diff >= 18).astype(np.uint8) * 255
+    ink_clean = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    ink_conn = cv2.morphologyEx(ink_clean, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+
+    # 3. Ukur ekstensi vertikal komponen yang menyentuh/melintasi angka tercetak.
+    ink_d = cv2.dilate(ink_conn, np.ones((3, 3), np.uint8))
+    n_lbl, _labels, stats, _ = cv2.connectedComponentsWithStats(ink_d)
+    ext_a = 0
+    ext_b = 0
+    for i in range(1, n_lbl):
+        bx, by, bw, bh, _area = stats[i]
+        if bx <= dig_x1 + 5 and (bx + bw) >= dig_x0 - 5 and by <= dig_y1 + 3 and (by + bh) >= dig_y0 - 3:
+            ext_a = max(ext_a, int(dig_y0 - by))
+            ext_b = max(ext_b, int((by + bh) - dig_y1))
+    ext_sum = ext_a + ext_b
+
+    # Konversi ke skala baku status_coret (T_CORET_RAGU=0.007, T_CORET=0.018).
+    if ext_sum >= 14:
+        return round(min(0.15, T_CORET + 0.004 + (ext_sum - 14) * 0.002), 4)
+    if ext_sum >= 10:
+        return 0.012
+    return 0.0
+
+
+def _fitur_komponen_uraian(mask: np.ndarray, dig_y0: int, dig_y1: int, pad_y: int) -> dict | None:
+    ys, xs = np.where(mask > 0)
+    area_tot = int(len(xs))
+    if area_tot < 40:
+        return None
+    above_px = int((ys < dig_y0 - pad_y).sum())
+    below_px = int((ys > dig_y1 + pad_y).sum())
+    mx0, mx1 = int(xs.min()), int(xs.max())
+    my0, my1 = int(ys.min()), int(ys.max())
+    mw, mh = max(1, mx1 - mx0 + 1), max(1, my1 - my0 + 1)
+
+    pts = np.column_stack([xs.astype(np.float64), ys.astype(np.float64)])
+    centered = pts - pts.mean(axis=0)
+    cov = np.cov(centered.T)
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    std_maj = math.sqrt(max(1e-6, float(eigvals[1])))
+    std_min = math.sqrt(max(0.0, float(eigvals[0])))
+    pca_ratio = std_min / std_maj
+
+    vx, vy = float(eigvecs[0, 1]), float(eigvecs[1, 1])
+    if vy > 0:
+        vx, vy = -vx, -vy
+    angle_deg = math.degrees(math.atan2(-vy, vx))
+
+    perp = np.abs(centered[:, 0] * (-vy) + centered[:, 1] * vx)
+    perp_p90 = float(np.percentile(perp, 90))
+    proj = centered[:, 0] * vx + centered[:, 1] * vy
+    span_maj = float(np.percentile(proj, 98) - np.percentile(proj, 2))
+
+    crop_m = mask[my0:my1 + 1, mx0:mx1 + 1] > 0
+    v_cross = np.diff(np.pad(crop_m.astype(np.int8), ((1, 1), (0, 0))), axis=0) == 1
+    multi_v = float((v_cross.sum(axis=0) >= 2).mean()) if mw else 0.0
+    h_cross = np.diff(np.pad(crop_m.astype(np.int8), ((0, 0), (1, 1))), axis=1) == 1
+    multi_h = float((h_cross.sum(axis=1) >= 2).mean()) if mh else 0.0
+
+    return {
+        "area": area_tot, "above": above_px, "below": below_px,
+        "mx0": mx0, "my0": my0, "mx1": mx1, "my1": my1,
+        "mw": mw, "mh": mh, "wh": mw / mh,
+        "pca": pca_ratio, "ang": angle_deg, "p90": perp_p90, "span": span_maj,
+        "mv": multi_v, "mh_c": multi_h, "gap_y": int(my0 - dig_y1),
+    }
+
+
+def _baca_uraian_lama(norm: np.ndarray, el: dict) -> tuple[float, dict[str, float]]:
+    """Baca koreksi guru pada soal uraian format lama: coret (/ = 0), angka '1', atau angka '2'.
+
+    Mengembalikan (coret, skor_kotak) yang kompatibel langsung dengan modul nilai:
+    - Coret nomor (0): coret >= T_CORET, skor_kotak = {1: 0, 2: 0}
+    - Angka 1 di bawah nomor: coret = 0, skor_kotak = {1: 0.16, 2: 0}
+    - Angka 2 di bawah nomor: coret = 0, skor_kotak = {1: 0, 2: 0.16}
+    - Tanpa koreksi: coret = 0, skor_kotak = {1: 0, 2: 0}
+    - Tanda meragukan: coret = 0.012 (masuk antrean Periksa jawaban)
+    """
+    kosong = (0.0, {"1": 0.0, "2": 0.0})
+    kx, ky, _kw, kh = el["kotak"]
+    x0 = max(0, int(round(20.0 * SKALA)))
+    x1 = min(norm.shape[1], int(round((kx - 8.0) * SKALA)))
+    y0 = max(0, int(round((ky - 10.0) * SKALA)))
+    y1 = min(norm.shape[0], int(round((ky + min(kh, 82.0)) * SKALA)))
+    patch = norm[y0:y1, x0:x1]
+    if patch.size == 0:
+        return kosong
+    ph, pw = patch.shape
+
+    # Tekan bayangan tembus halaman belakang sambil mempertahankan goresan pensil tajam.
+    bg_local = cv2.morphologyEx(patch, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+    diff_local = np.clip(bg_local.astype(np.float32) - patch.astype(np.float32), 0, 255)
+    bg_global = float(np.percentile(patch, 90))
+    diff_global = np.clip(bg_global - patch.astype(np.float32), 0, 255)
+    diff = np.minimum(diff_local, diff_global)
+
+    # 1. Kunci lokasi nomor soal tercetak (26. - 30.) pada pita atas.
+    uy0 = max(0, int(round(12.0 * SKALA)))
+    uy1 = min(ph, int(round(36.0 * SKALA)))
+    ux0 = max(0, int(round(14.0 * SKALA)))
+    ux1 = min(pw, int(round(52.0 * SKALA)))
+    dark = diff_global[uy0:uy1, ux0:ux1] >= 65
+    rsum = dark.sum(axis=1)
+    h_dig = 24
+    best_s, best_y = -1, int(round(18.0 * SKALA))
+    for yy in range(uy0, max(uy0 + 1, uy1 - h_dig + 1)):
+        s = int(rsum[yy - uy0:yy - uy0 + h_dig].sum())
+        if s > best_s:
+            best_s, best_y = s, yy
+    dig_y0, dig_y1 = best_y, min(ph - 1, best_y + h_dig)
+
+    csum = dark[max(0, dig_y0 - uy0):min(uy1 - uy0, dig_y1 - uy0 + 1), :].sum(axis=0)
+    act_x = np.where(csum >= 2)[0]
+    if len(act_x) >= 4:
+        dig_x0 = ux0 + int(act_x[0])
+        dig_x1 = ux0 + int(act_x[-1])
+        if dig_x1 - dig_x0 > 58:
+            best_xs, best_x = -1, dig_x0
+            for xx in range(dig_x0, dig_x1 - 52 + 1):
+                sx = int(csum[xx - ux0:xx - ux0 + 52].sum())
+                if sx > best_xs:
+                    best_xs, best_x = sx, xx
+            dig_x0, dig_x1 = best_x, best_x + 52
+    else:
+        dig_x0, dig_x1 = int(22 * SKALA), int(40 * SKALA)
+
+    # 2. Ekstrak goresan pensil/pulpen guru di luar kotak ketat nomor tercetak.
+    ink = (diff >= 22).astype(np.uint8) * 255
+    ink = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+
+    pad_x, pad_y = 4, 4
+    mask_mark = ink.copy()
+    mask_mark[max(0, dig_y0 - pad_y):min(ph, dig_y1 + pad_y + 1),
+              max(0, dig_x0 - pad_x):min(pw, dig_x1 + pad_x + 1)] = 0
+    mask_mark[:4, :] = 0
+    mask_mark[-4:, :] = 0
+    mask_mark[:, :4] = 0
+    mask_mark[:, -4:] = 0
+
+    n_lbl, labels, stats, centroids = cv2.connectedComponentsWithStats(mask_mark)
+    comps = []
+    for i in range(1, n_lbl):
+        bx, by, bw, bh, area = stats[i]
+        if area < 18 or max(bw, bh) < 9:
+            continue
+        # Abaikan noda jauh di bawah atau jauh di atas nomor yang tidak menyentuh wilayah nomor.
+        if by > dig_y1 + 115 and area < 120:
+            continue
+        if (by + bh) < dig_y0 - 12:
+            continue
+        comps.append((area, i, bx, by, bw, bh, centroids[i]))
+    if not comps:
+        return kosong
+
+    comps.sort(key=lambda c: -c[0])
+    main_c = comps[0]
+    mcx, mcy = main_c[6]
+    clean_mark = np.zeros_like(mask_mark)
+    for area, i, _bx, _by, _bw, _bh, (cx, cy) in comps:
+        if i == main_c[1] or (math.hypot(cx - mcx, cy - mcy) <= 85 and area >= 20):
+            clean_mark[labels == i] = 255
+
+    f = _fitur_komponen_uraian(clean_mark, dig_y0, dig_y1, pad_y)
+    if f is None or f["span"] < 20.0 or max(f["mw"], f["mh"]) < 16:
+        return kosong
+
+    # Jika ada tanda dominan di bawah nomor (mis. angka '2') disertai noda kecil di atas,
+    # evaluasi geometri khusus pada bagian bawah nomor.
+    f_bawah = None
+    if f["below"] >= 380 and f["above"] <= f["below"] * 0.25:
+        bawah_mask = clean_mark.copy()
+        bawah_mask[:min(ph, dig_y1 + pad_y + 1), :] = 0
+        f_bawah = _fitur_komponen_uraian(bawah_mask, dig_y0, dig_y1, pad_y)
+
+    # 3. Klasifikasi geometris: angka '2' -> angka '1' -> garis coret '/' -> ragu.
+    fc2 = f_bawah if f_bawah is not None else f
+    if (
+        (f_bawah is not None or f["above"] == 0)
+        and fc2["p90"] >= 8.5
+        and fc2["pca"] >= 0.25
+        and fc2["mh_c"] >= 0.10
+        and fc2["mv"] >= 0.20
+        and fc2["mh"] >= 38
+        and fc2["mw"] >= 24
+        and fc2["area"] >= 380
+    ):
+        return 0.0, {"1": 0.0, "2": 0.16}
+
+    if (
+        f["above"] == 0
+        and 74.0 <= f["ang"] <= 112.0
+        and f["wh"] <= 0.45
+        and f["pca"] <= 0.25
+        and f["p90"] <= 7.0
+        and f["mh_c"] <= 0.08
+        and f["mh"] >= 30
+        and f["gap_y"] >= 2
+    ):
+        return 0.0, {"1": 0.16, "2": 0.0}
+
+    dekat_nomor = f["gap_y"] <= 25 and f["my1"] >= dig_y0 - 6
+    if dekat_nomor and (
+        f["above"] >= 12
+        or (15.0 <= f["ang"] <= 70.0 and f["p90"] <= 10.0 and f["mh_c"] <= 0.12 and f["span"] >= 22.0)
+        or (15.0 <= f["ang"] <= 65.0 and f["gap_y"] <= 10 and f["mh_c"] <= 0.15)
+    ):
+        return 0.05, {"1": 0.0, "2": 0.0}
+
+    # Noda tipis / garis datar kecil jauh dari nomor -> anggap kosong; selain itu masuk Periksa jawaban.
+    if f["area"] < 80 and f["mh"] < 16:
+        return kosong
+    return 0.012, {"1": 0.0, "2": 0.0}
 
 
 def baca_isi_halaman_lama(lurus: np.ndarray, layout_hal: dict, opsi: str = "ABCD") -> dict:
@@ -726,10 +1039,14 @@ def baca_isi_halaman_lama(lurus: np.ndarray, layout_hal: dict, opsi: str = "ABCD
 
     isian = {}
     for no, el in layout_hal.get("isian", {}).items():
-        tulisan = _tinta_kotak_lama(norm, el["kotak"], inset_pt=4.5, ambang=185)
-        # Nomor tercetak sendiri punya kepadatan ~0.052; coretan guru menaikkan menjadi >= 0.068.
-        gelap_no = _tinta_kotak_lama(norm, el["nomor"], inset_pt=0.0, ambang=190)
-        coret = max(0.0, (gelap_no - 0.055) * 1.5)
+        k = el["kotak"]
+        # Jawaban isian sering berupa 1 kata pendek dengan pensil tipis di sisi kiri/tengah kotak.
+        tulisan = max(
+            _tinta_kotak_lama(norm, k, inset_pt=3.5, ambang=205),
+            _tinta_kotak_lama(norm, [k[0], k[1], k[2] * 0.45, k[3]], inset_pt=3.5, ambang=205),
+            _tinta_kotak_lama(norm, [k[0] + k[2] * 0.25, k[1], k[2] * 0.45, k[3]], inset_pt=3.5, ambang=205),
+        )
+        coret = _coret_isian_lama(norm, el)
         isian[no] = {"tulisan": round(tulisan, 4), "coret": round(coret, 4)}
     hasil["isian"] = isian
 
@@ -741,10 +1058,11 @@ def baca_isi_halaman_lama(lurus: np.ndarray, layout_hal: dict, opsi: str = "ABCD
             _tinta_kotak_lama(norm, k, inset_pt=5.0, ambang=200),
             _tinta_kotak_lama(norm, [k[0], k[1], k[2] * 0.45, k[3]], inset_pt=5.0, ambang=200),
         )
+        coret, skor_kotak = _baca_uraian_lama(norm, el)
         uraian[no] = {
             "tulisan": round(tulisan, 4),
-            "coret": 0.0,
-            "skor_kotak": {"1": 0.0, "2": 0.0},
+            "coret": round(coret, 4),
+            "skor_kotak": _bulat(skor_kotak),
         }
     hasil["uraian"] = uraian
     return hasil

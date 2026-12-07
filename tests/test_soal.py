@@ -307,6 +307,84 @@ def test_ai_format_bernomor_dan_sesuaikan_hasil(monkeypatch):
     assert h2.kunci["uraian"] == {"8": "Skor 2 bila langkah dan hasil benar."}
 
 
+def test_offline_camscanner_multi_bagian_dan_ocr_quirks():
+    """Uji struktur naskah hasil OCR CamScanner: 2 bagian isian terpisah, salah baca angka OCR, & kata 'melengkapi' di soal PG."""
+    teks_ocr = (
+        "Mata Pelajaran B. Indonesia Semester : I (Satu)\n"
+        "I. Isilah dengan jawaban yang paling tepat!\n"
+        "I. Siapa tokoh utama cerita tersebut?\n"
+        "2. Mengapa burung pipit menyimpan biji?\n"
+        "3. Kenapa kancil meminta maaf?\n"
+        "4. Apa pesan moral cerita itu?\n"
+        "5. Bagaimana watak kancil di akhir cerita?\n"
+        "11. Berilah tanda silang (X) pada huruf A, B, C atau D, pada jawaban yang benar!\n"
+        "6. Perubahan iklim terjadi karena ...\n"
+        "A. menanam pohon  B. hemat air  C. bahan bakar fosil  D. pilah sampah\n"
+        "7. Efek rumah kaca disebabkan oleh ...\n"
+        "8. Dampak pemanasan global adalah ...\n"
+        "9. Bagian teks eksplanasi disebut ...\n"
+        "IO. Perhatikan pernyataan berikut!\n"
+        "(1) Suhu bumi meningkat.\n"
+        "(2) Bahan bakar fosil dibakar.\n"
+        "I I. Deretan penjelas sebaiknya berisi ...\n"
+        "12. Kata hubung sebab-akibat adalah ...\n"
+        "13. Kata hubung yang tepat untuk melengkapi kalimat di atas adalah ...\n"
+        "A. sehingga  B. tapi  C. kemudian  D. akhirnya\n"
+        "14. Kalimat yang menggunakan kata penghubung urutan adalah ...\n"
+        "15. Kata yang mengandung konsonan rangkap adalah ...\n"
+        "Dipindai dengan CamScanner\n"
+        "Ill. Isilah titik-titik pada soal-soal di bawah ini dengan jawaban yang tepat!\n"
+        "16. Teks yang menjelaskan fenomena disebut ...\n"
+        "17. Latar belakang gambar tersebut adalah ...\n"
+        "18. Andi ingin membeli sepeda ... uangnya belum cukup.\n"
+        "IV. Jawablah soal-soal di bawah ini secara jelas dan lengkap!\n"
+        "19. Tuliskan tiga struktur teks eksplanasi!\n"
+        "20. Jelaskan pesan moral cerita tersebut!\n"
+    )
+    hasil = analisis_soal_offline(teks_ocr, sumber_ocr=True)
+    assert hasil.mapel == "B. Indonesia"
+    assert hasil.susunan == {"pg": 10, "isian": 8, "uraian": 2, "opsi": "ABCD"}
+
+    # Kasus Pancasila: judul Isian salah baca OCR ("B. Isilnh Titik-Titik") & Uraian salah cetak nomor 23..27 setelah 30
+    teks_pancasila = (
+        "Mata Pelajaran : Pancasila Kelas : Enam (VI)\n"
+        "A. Pilihan Ganda\n"
+        "1. Soal PG satu ...\n"
+        "A. satu  B. dua  C. tiga  D. empat\n"
+        "2. Soal PG dua ...\n"
+        "B. Isilnh Titik-Titik\n"
+        "3. Soal isian satu ...\n"
+        "4. Soal isian dua ...\n"
+        "5. Soal isian tiga ...\n"
+        "C. Uraian\n"
+        "Jawablah pertanyaan berikut dengan jelas dan lengkap!\n"
+        "23. Sebutkan dua contoh sikap terpuji di lingkungan sekolah!\n"
+        "24. Apa yang dimaksud dengan norma, hak, dan kewajiban?\n"
+        "25. Sebutkan 4 jenis norma yang berlaku di masyarakat!\n"
+    )
+    hasil_p = analisis_soal_offline(teks_pancasila, sumber_ocr=True)
+    assert hasil_p.mapel == "Pancasila"
+    assert hasil_p.susunan == {"pg": 2, "isian": 3, "uraian": 3, "opsi": "ABCD"}
+
+    # Kasus PJOK/Matematika: judul Isian "Jawablah titik — titik" & spasi hilang sesudah nomor ("6.12 meter")
+    teks_mtk = (
+        "Mata Pelajaran Matematika Kelas III (Tiga)\n"
+        "I. Berilah tanda Silang (X) pada huruf A, B, atau C!\n"
+        "1. 2 x 3 = ...\n"
+        "A. 5  B. 6  C. 7\n"
+        "2. 15 : 3 = ...\n"
+        "II. Jawablah titik — titik di bawah ini dengan benar!\n"
+        "3. Hasil 3 x 5 adalah ...\n"
+        "4.2x4 = ...\n"
+        "5.15.000 m = ... km\n"
+        "III. Jawablah pertanyaan di bawah ini dengan benar!\n"
+        "6. Tuliskan 2 alat ukur panjang!\n"
+    )
+    hasil_m = analisis_soal_offline(teks_mtk, sumber_ocr=True)
+    assert hasil_m.mapel == "Matematika"
+    assert hasil_m.susunan == {"pg": 2, "isian": 3, "uraian": 1, "opsi": "ABC"}
+
+
 def test_format_empat_sudut_sintetis_dan_impor(tmp_path):
     """Uji jalur kompatibilitas LJK 4-sudut (versi lama) tanpa bergantung file eksternal."""
     import io
@@ -368,6 +446,101 @@ def test_format_empat_sudut_sintetis_dan_impor(tmp_path):
         assert lembar[0]["bacaan"]["pg"]["2"]["jawab"] == "C"
     finally:
         u2.tutup()
+
+
+def test_format_lama_coret_isian_dan_skor_uraian_pensil():
+    """Uji deteksi coretan pensil isian & coret/angka 1/angka 2 uraian pada LJK 4-sudut."""
+    import cv2
+    import numpy as np
+    from asisten_ljk import baca
+
+    L = baca.layout_empat_sudut()
+    w_px, h_px = baca.ukuran_kanvas()
+    S = baca.SKALA
+
+    # Halaman 1: cetak nomor 16..25, coret pensil tipis (abu 175) pada nomor 16, 19, 21, 23
+    h1_img = np.full((h_px, w_px), 252, dtype=np.uint8)
+    for no, el in L["halaman"]["1"]["isian"].items():
+        kx, ky, kw, kh = el["kotak"]
+        cv2.rectangle(h1_img, (int(kx * S), int(ky * S)), (int((kx + kw) * S), int((ky + kh) * S)), 40, 2)
+        cv2.putText(h1_img, f"{no}.", (int((kx - 24) * S), int((ky + 20) * S)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, 35, 2, cv2.LINE_AA)
+        if no in {"16", "19", "21", "23"}:
+            # Coretan miring pensil tipis melewati nomor soal
+            cv2.line(h1_img, (int((kx - 26) * S), int((ky + 30) * S)),
+                     (int((kx - 10) * S), int((ky + 4) * S)), 175, 2, cv2.LINE_AA)
+    b1 = baca.baca_isi_halaman_lama(h1_img, L["halaman"]["1"])
+    for no in [str(i) for i in range(16, 26)]:
+        st = baca.status_coret(b1["isian"][no]["coret"])
+        if no in {"16", "19", "21", "23"}:
+            assert st == "dicoret", f"Isian {no} seharusnya dicoret, dapat {b1['isian'][no]}"
+        else:
+            assert st == "tidak", f"Isian {no} seharusnya bersih, dapat {b1['isian'][no]}"
+
+    # Halaman 2: cetak nomor 26..30: 26=bersih, 27=coret (/), 28=angka 1, 29=angka 2, 30=coret (/)
+    h2_img = np.full((h_px, w_px), 252, dtype=np.uint8)
+    for no, el in L["halaman"]["2"]["uraian"].items():
+        kx, ky, kw, kh = el["kotak"]
+        cv2.rectangle(h2_img, (int(kx * S), int(ky * S)), (int((kx + kw) * S), int((ky + kh) * S)), 40, 2)
+        cv2.putText(h2_img, f"{no}.", (int(42 * S), int((ky + 20) * S)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, 35, 2, cv2.LINE_AA)
+        if no in {"27", "30"}:
+            # Garis coret pensil miring (/)
+            cv2.line(h2_img, (int(36 * S), int((ky + 28) * S)),
+                     (int(64 * S), int((ky + 6) * S)), 170, 3, cv2.LINE_AA)
+        elif no == "28":
+            # Angka 1 vertikal di bawah nomor
+            cv2.line(h2_img, (int(50 * S), int((ky + 30) * S)),
+                     (int(48 * S), int((ky + 48) * S)), 165, 3, cv2.LINE_AA)
+        elif no == "29":
+            # Angka 2 melengkung di bawah nomor
+            pts = np.array([
+                [42, ky + 34], [47, ky + 29], [54, ky + 30], [56, ky + 35],
+                [50, ky + 42], [42, ky + 48], [58, ky + 48],
+            ], dtype=np.float32) * S
+            cv2.polylines(h2_img, [pts.astype(np.int32)], False, 165, 3, cv2.LINE_AA)
+
+    b2 = baca.baca_isi_halaman_lama(h2_img, L["halaman"]["2"])
+    # 26: kosong (tanpa koreksi)
+    assert baca.status_coret(b2["uraian"]["26"]["coret"]) == "tidak"
+    assert baca.pilih_kotak(b2["uraian"]["26"]["skor_kotak"])[1] == "kosong"
+    # 27 & 30: coret -> 0
+    for no in ("27", "30"):
+        assert baca.status_coret(b2["uraian"][no]["coret"]) == "dicoret", b2["uraian"][no]
+        assert baca.pilih_kotak(b2["uraian"][no]["skor_kotak"])[1] == "kosong"
+    # 28: angka 1
+    assert baca.status_coret(b2["uraian"]["28"]["coret"]) == "tidak", b2["uraian"]["28"]
+    assert baca.pilih_kotak(b2["uraian"]["28"]["skor_kotak"]) == ("1", "ok")
+    # 29: angka 2
+    assert baca.status_coret(b2["uraian"]["29"]["coret"]) == "tidak", b2["uraian"]["29"]
+    assert baca.pilih_kotak(b2["uraian"]["29"]["skor_kotak"]) == ("2", "ok")
+
+
+def test_format_empat_sudut_20_pg_dan_bulatan_bw():
+    """Uji layout dinamis 20 PG (mis. Bahasa Indonesia) dan pembacaan bulatan scan B&W."""
+    from asisten_ljk import baca
+
+    L20 = baca.layout_empat_sudut({"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"})
+    h1 = L20["halaman"]["1"]
+    h2 = L20["halaman"]["2"]
+    assert len(h1["pg"]) == 20
+    assert "16" in h1["pg"] and "20" in h1["pg"]
+    # 20 PG -> 7 baris per kolom: soal 1..7 kol 0, 8..14 kol 1, 15..20 kol 2
+    assert h1["pg"]["7"]["A"][0] == h1["pg"]["1"]["A"][0]
+    assert h1["pg"]["8"]["A"][0] > h1["pg"]["7"]["A"][0]
+    assert h1["pg"]["15"]["A"][0] > h1["pg"]["8"]["A"][0]
+    # Isian bergeser ke nomor 21..30 dan turun ke y ~517 pt
+    assert list(h1["isian"].keys()) == [str(i) for i in range(21, 31)]
+    assert h1["isian"]["21"]["kotak"][1] > 510.0
+    # Uraian bernomor 31..35
+    assert list(h2["uraian"].keys()) == [str(i) for i in range(31, 36)]
+
+    # Scan B&W (latar huruf/angka tercetak di bulatan kosong ~0.17..0.20)
+    assert baca._pilih_bulatan_lama({"A": 0.17, "B": 0.19, "C": 0.18, "D": 0.91}) == ("D", "ok")
+    assert baca._pilih_bulatan_lama({"A": 0.18, "B": 0.19, "C": 0.17, "D": 0.19}) == ("", "kosong")
+    assert baca._pilih_bulatan_lama({"A": 0.89, "B": 0.18, "C": 0.17, "D": 0.86}) == ("A", "ganda")
+    assert baca._pilih_bulatan_lama({"A": 0.85, "B": 0.26, "C": 0.06, "D": 0.05}) == ("A", "ragu")
+    assert baca._pilih_bulatan_lama({"A": 0.05, "B": 0.13, "C": 0.05, "D": 0.06}) == ("B", "ragu")
 
 
 def test_mode_portabel_mulai_dari_nol(tmp_path, monkeypatch):
