@@ -46,15 +46,19 @@ jobs:
         run: |
           $p = Start-Process dist\AsistenKoreksiLJK\AsistenKoreksiLJK.exe -ArgumentList "--uji-mandiri" -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "uji mandiri gagal: $($p.ExitCode)" }
-      - name: Inno Setup
+      - name: Inno Setup & Paket Patch
         shell: pwsh
         run: |
           $versi = python -c "import asisten_ljk; print(asisten_ljk.__version__)"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersi=$versi" packaging\windows\asisten-koreksi-ljk.iss
+          python packaging\buat_patch.py --versi $versi
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows
-          path: dist/*Setup.exe
+          path: |
+            dist/*Setup.exe
+            dist/*Patch-Windows.zip
+            dist/*Patch-Windows.zip.sha256
 
   linux:
     needs: uji

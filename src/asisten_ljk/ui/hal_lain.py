@@ -4,15 +4,16 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+                               QLineEdit, QPlainTextEdit, QProgressBar, QRadioButton, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
 from .. import NAMA_APLIKASI, PEMBUAT_ASLI, __version__
 from ..ai import PENYEDIA
-from ..pembaruan import URL_RILIS
+from ..pembaruan import (HasilCekVersi, URL_RILIS, format_ukuran, jalankan_pasang_patch, siapkan_patch_zip)
 from .gaya import Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, tanya, tombol
 from .hal_dasar import Halaman
-from .pekerja import PekerjaCekVersi, PekerjaTesAI
+from .pekerja import PekerjaCekVersi, PekerjaTesAI, PekerjaUnduhPatch
 
 
 class HalAI(Halaman):
@@ -237,9 +238,29 @@ class HalTentang(Halaman):
         tb.addWidget(tombol("Buka berkas lisensi", self.lisensi))
         self.b_cek_versi = tombol("Cek versi baru", self.cek_versi)
         tb.addWidget(self.b_cek_versi)
+        self.b_patch_lokal = tombol("Pasang patch (.zip)", self.pilih_patch_lokal)
+        tb.addWidget(self.b_patch_lokal)
         tb.addStretch(1)
         self.pekerja_versi = None
-        k = kartu(baris(logo, judul, jarak=14), dua, syarat, berkas, tb, jarak=16, margin=24)
+        self.pekerja_patch = None
+        self._rilis_terakhir: HasilCekVersi | None = None
+
+        self.pesan_patch = Pesan()
+        self.kemajuan_patch = QProgressBar()
+        self.kemajuan_patch.setRange(0, 100)
+        self.kemajuan_patch.setFixedHeight(8)
+        self.kemajuan_patch.setTextVisible(False)
+        self.kemajuan_patch.hide()
+        self.b_pasang_patch = tombol("Unduh & pasang patch", self.mulai_unduh_patch, "utama")
+        self.b_buka_rilis = tombol("Buka halaman rilis", self._buka_halaman_rilis, "tautan")
+        self.panel_patch_aksi = baris(self.b_pasang_patch, self.b_buka_rilis, jarak=10)
+        self.panel_patch_aksi.hide()
+
+        k = kartu(
+            baris(logo, judul, jarak=14), dua, syarat, berkas, tb,
+            self.pesan_patch, self.kemajuan_patch, self.panel_patch_aksi,
+            jarak=16, margin=24,
+        )
         k.setMaximumWidth(860)
         h0 = QWidget()
         hl = QHBoxLayout(h0)
@@ -379,22 +400,39 @@ class HalTentang(Halaman):
             info(self, "Pratinjau installer", "Ini hanya pratinjau tampilan installer Windows (Inno Setup).")
 
     def cek_versi(self):
-        if self.pekerja_versi and self.pekerja_versi.isRunning():
+        if (self.pekerja_versi and self.pekerja_versi.isRunning()) or (
+            self.pekerja_patch and self.pekerja_patch.isRunning()
+        ):
             return
+        self.pesan_patch.sembunyi()
+        self.panel_patch_aksi.hide()
+        self.kemajuan_patch.hide()
         self.b_cek_versi.setEnabled(False)
         self.b_cek_versi.setText("Memeriksa…")
         self.pekerja_versi = PekerjaCekVersi()
         self.pekerja_versi.selesai.connect(self._hasil_cek_versi)
         self.pekerja_versi.start()
 
-    def _hasil_cek_versi(self, hasil):
+    def _hasil_cek_versi(self, hasil: HasilCekVersi):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
 
         self.b_cek_versi.setEnabled(True)
         self.b_cek_versi.setText("Cek versi baru")
+        self._rilis_terakhir = hasil
         if hasil.status == "ada_baru":
-            if tanya(self, "Versi baru tersedia", hasil.pesan):
+            if hasil.url_patch:
+                uk = f" · {format_ukuran(hasil.ukuran_patch)}" if hasil.ukuran_patch else ""
+                self.pesan_patch.tampil(
+                    f"<b>Versi baru tersedia: {hasil.versi_baru}</b> (terpasang: v{__version__}).<br>"
+                    f"Patch ringan siap dipasang: <code>{hasil.nama_patch}</code>{uk}. "
+                    "Data identitas, siswa, mapel, dan nilai tidak akan berubah.",
+                    "biru",
+                )
+                self.b_pasang_patch.setEnabled(True)
+                self.b_pasang_patch.setText(f"Unduh & pasang patch ({hasil.versi_baru})")
+                self.panel_patch_aksi.show()
+            elif tanya(self, "Versi baru tersedia", hasil.pesan):
                 QDesktopServices.openUrl(QUrl(hasil.url))
         elif hasil.status == "belum_rilis":
             if tanya(self, "Cek versi baru", hasil.pesan + "\n\nBuka halaman rilis GitHub di browser?"):
@@ -404,6 +442,97 @@ class HalTentang(Halaman):
         else:
             if tanya(self, "Cek versi baru", hasil.pesan + "\n\nBuka halaman rilis di browser?"):
                 QDesktopServices.openUrl(QUrl(hasil.url or URL_RILIS))
+
+    def _buka_halaman_rilis(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        url = (self._rilis_terakhir.url if self._rilis_terakhir else "") or URL_RILIS
+        QDesktopServices.openUrl(QUrl(url))
+
+    def mulai_unduh_patch(self):
+        if not self._rilis_terakhir or not self._rilis_terakhir.url_patch:
+            return
+        if self.pekerja_patch and self.pekerja_patch.isRunning():
+            return
+        self.b_pasang_patch.setEnabled(False)
+        self.b_cek_versi.setEnabled(False)
+        self.b_patch_lokal.setEnabled(False)
+        self.kemajuan_patch.setValue(0)
+        self.kemajuan_patch.show()
+        self.pesan_patch.tampil("Mengunduh berkas patch…", "biru")
+        self.pekerja_patch = PekerjaUnduhPatch(
+            self._rilis_terakhir.url_patch,
+            self._rilis_terakhir.sha256_patch,
+        )
+        self.pekerja_patch.kemajuan.connect(self._kemajuan_patch)
+        self.pekerja_patch.selesai.connect(self._selesai_unduh_patch)
+        self.pekerja_patch.gagal.connect(self._gagal_unduh_patch)
+        self.pekerja_patch.start()
+
+    def _kemajuan_patch(self, pct: int, teks: str):
+        self.kemajuan_patch.setValue(pct)
+        self.pesan_patch.tampil(teks, "biru")
+
+    def _gagal_unduh_patch(self, pesan: str):
+        self.kemajuan_patch.hide()
+        self.b_pasang_patch.setEnabled(True)
+        self.b_cek_versi.setEnabled(True)
+        self.b_patch_lokal.setEnabled(True)
+        self.pesan_patch.tampil(f"Gagal mengunduh atau memverifikasi patch: {pesan}", "galat")
+
+    def _selesai_unduh_patch(self, patch):
+        self.kemajuan_patch.hide()
+        self.b_pasang_patch.setEnabled(True)
+        self.b_cek_versi.setEnabled(True)
+        self.b_patch_lokal.setEnabled(True)
+        self._konfirmasi_terapkan_patch(patch)
+
+    def pilih_patch_lokal(self):
+        if self.pekerja_patch and self.pekerja_patch.isRunning():
+            return
+        jalur, _ = QFileDialog.getOpenFileName(
+            self, "Pilih file patch (.zip)", "", "Arsip patch (*.zip)"
+        )
+        if not jalur:
+            return
+        self.pasang_patch_lokal(Path(jalur))
+
+    def pasang_patch_lokal(self, path_zip: Path) -> bool:
+        try:
+            patch = siapkan_patch_zip(path_zip)
+        except Exception as e:  # noqa: BLE001
+            self.pesan_patch.tampil(f"Berkas patch tidak valid: {e}", "galat")
+            return False
+        return self._konfirmasi_terapkan_patch(patch)
+
+    def _konfirmasi_terapkan_patch(self, patch) -> bool:
+        import shutil
+
+        ket_versi = f" ke versi {patch.versi}" if patch.versi else ""
+        konf = tanya(
+            self,
+            "Pasang patch pembaruan",
+            f"Patch siap dipasang{ket_versi} ({len(patch.daftar_berkas)} berkas diperbarui).\n\n"
+            "Aplikasi akan menutup sebentar untuk mengganti berkas program lalu terbuka kembali secara otomatis. "
+            "Data identitas, siswa, mapel, dan nilai tetap aman.\n\nLanjutkan sekarang?",
+        )
+        if not konf:
+            shutil.rmtree(patch.folder_staging, ignore_errors=True)
+            self.pesan_patch.tampil("Pemasangan patch dibatalkan.", "awas")
+            return False
+        try:
+            self.ctx.tutup_semua()
+            jalankan_pasang_patch(patch)
+        except Exception as e:  # noqa: BLE001
+            shutil.rmtree(patch.folder_staging, ignore_errors=True)
+            self.pesan_patch.tampil(f"Patch tidak dapat diterapkan: {e}", "galat")
+            return False
+        self.pesan_patch.tampil("Patch sedang dipasang… aplikasi akan dibuka ulang otomatis.", "ok")
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
+        return True
 
     def _buka(self, nama):
         p = berkas_lisensi(nama)

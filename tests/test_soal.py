@@ -343,7 +343,15 @@ def test_offline_camscanner_multi_bagian_dan_ocr_quirks():
     )
     hasil = analisis_soal_offline(teks_ocr, sumber_ocr=True)
     assert hasil.mapel == "B. Indonesia"
-    assert hasil.susunan == {"pg": 10, "isian": 8, "uraian": 2, "opsi": "ABCD"}
+    assert hasil.susunan == {
+        "pg": 10, "isian": 8, "uraian": 2, "opsi": "ABCD",
+        "bagian": [
+            {"jenis": "isian", "jumlah": 5},
+            {"jenis": "pg", "jumlah": 10},
+            {"jenis": "isian", "jumlah": 3},
+            {"jenis": "uraian", "jumlah": 2},
+        ],
+    }
 
     # Kasus Pancasila: judul Isian salah baca OCR ("B. Isilnh Titik-Titik") & Uraian salah cetak nomor 23..27 setelah 30
     teks_pancasila = (
@@ -555,6 +563,216 @@ def test_mode_portabel_mulai_dari_nol(tmp_path, monkeypatch):
     assert p.identitas["kelas"] == ""
     assert p.identitas["sekolah"] == ""
     assert p.ai["penyedia"] == "none"
+
+
+def test_urutan_ljk_sesuai_soal_dan_nilai_end_to_end(tmp_path):
+    """LJK mengikuti urutan bagian asli naskah (Isian 1-5 -> PG 6-25 -> Isian 26-35 -> Uraian 36-40)
+    mulai dari pembuatan PDF, pembacaan OMR scan B&W, penilaian, hingga ekspor Excel."""
+    import cv2
+    from openpyxl import load_workbook
+    from asisten_ljk import baca, lembar, sintetis as si
+    from asisten_ljk.data import Ujian
+    from asisten_ljk.excel import buat_rekap
+    from asisten_ljk.konfigurasi import Pengaturan, folder_kelas, siapkan_folder_utama
+    from asisten_ljk.nilai import hitung
+    from asisten_ljk.proses import Penilai
+
+    sus = {
+        "pg": 20, "isian": 15, "uraian": 5, "opsi": "ABCD",
+        "bagian": [
+            {"jenis": "isian", "jumlah": 5},
+            {"jenis": "pg", "jumlah": 20},
+            {"jenis": "isian", "jumlah": 10},
+            {"jenis": "uraian", "jumlah": 5},
+        ],
+    }
+    no = lembar.nomor_soal(sus)
+    assert no["isian"] == list(range(1, 6)) + list(range(26, 36))
+    assert no["pg"] == list(range(6, 26))
+    assert no["uraian"] == list(range(36, 41))
+    assert lembar.format_rentang_nomor(no["isian"]) == "1–5, 26–35"
+    assert lembar.format_rentang_nomor(no["pg"]) == "6–25"
+
+    peng = Pengaturan(tmp_path / "cfg.json")
+    peng.data["folder_data"] = str(tmp_path / "data")
+    peng.identitas.update({
+        "sekolah": "SDN Cibitung 01", "asesmen": "Asesmen Sumatif Akhir Semester",
+        "singkatan_asesmen": "ASAS", "tahun_pelajaran": "2026/2027",
+        "semester": "Ganjil", "kelas": "VI",
+    })
+    siapkan_folder_utama(peng)
+    u = Ujian.buat(folder_kelas(peng), "B. Indonesia", peng.identitas)
+    versi, path_pdf, _ = u.simpan_lembar_jawab(sus, peng.identitas)
+    assert path_pdf.exists()
+    L = u.layout(versi)
+    assert len(L["halaman"]) == 2
+    assert list(L["halaman"]["1"]["pg"].keys()) == [str(n) for n in range(6, 26)]
+    assert list(L["halaman"]["1"]["isian"].keys()) == [str(n) for n in range(1, 6)] + [str(n) for n in range(26, 36)]
+    assert list(L["halaman"]["2"]["uraian"].keys()) == [str(n) for n in range(36, 41)]
+
+    kunci_pg = {str(n): "ABCD"[(n - 6) % 4] for n in no["pg"]}
+    u.simpan_kunci({
+        "pg": kunci_pg,
+        "isian": {str(n): f"j{n}" for n in no["isian"]},
+        "uraian": {str(n): f"p{n}" for n in no["uraian"]},
+    })
+
+    pages = si.render_pdf(u.pdf(versi), 300)
+    isi = si.IsiSiswa(
+        absen=12,
+        pg={n: kunci_pg[str(n)] for n in no["pg"]},
+        isian={n: "jawab" for n in no["isian"]},
+        uraian={n: "uraian siswa" for n in no["uraian"]},
+        coret={2, 28, 38},
+        skor_guru={36: 2, 37: 2, 39: 1, 40: 2},
+    )
+    scan_dir = tmp_path / "scan"
+    scan_dir.mkdir()
+    berkas = []
+    for h_i in (1, 2):
+        g = si.isi_halaman(pages[h_i - 1], L["halaman"][str(h_i)], isi, 300, tinta_guru=110, seed=20 + h_i)
+        sc = si.pindai(g, 300, si.Cacat(dpi=200, sudut=1.0), seed=20 + h_i)
+        _, sc_bw = cv2.threshold(sc, 210, 255, cv2.THRESH_BINARY)
+        p_img = scan_dir / f"s12_h{h_i}.jpg"
+        baca.simpan_jpg(p_img, sc_bw, 92)
+        berkas.append(p_img)
+
+    p = Penilai(peng)
+    imp = p.impor(berkas)
+    assert imp.terbaca == 2, imp.pesan
+    rk = hitung(u)
+    assert not rk.cek, rk.cek
+    hs = rk.siswa[12]
+    assert all(hs.pg[n]["status"] == "ok" and hs.pg[n]["nilai"] == 1 for n in no["pg"])
+    assert sum(hs.isian[n]["nilai"] for n in no["isian"]) == 13
+    assert hs.uraian[38]["level"] == 0 and hs.uraian[39]["level"] == 1 and hs.uraian[36]["level"] == 2
+
+    xlsx = buat_rekap(u, {12: "Siti Aminah"})
+    wb = load_workbook(xlsx, data_only=False)
+    wd = wb["Detail jawaban"]
+    headers = [wd.cell(4, c).value for c in range(1, wd.max_column + 1)]
+    assert "PG 6" in headers and "PG 25" in headers
+    assert "Isian 1" in headers and "Isian 5" in headers and "Isian 26" in headers and "Isian 35" in headers
+    assert "Uraian 36" in headers and "Uraian 40" in headers
+    wb.close()
+    p.tutup()
+    u.tutup()
+
+
+def test_infer_bagian_dari_ai_tanpa_field_bagian():
+    """Bila AI tidak mengirim field 'bagian', urutan bagian tetap disimpulkan dari nomor 'no'."""
+    from asisten_ljk.soal import _infer_bagian_dari_ai
+
+    d = {
+        "isian": [{"no": i, "kunci": f"is{i}"} for i in (1, 2, 3, 4, 5, 26, 27, 28, 29, 30)],
+        "pg": [{"no": i, "kunci": "A"} for i in range(6, 26)],
+        "uraian": [{"no": i, "kunci": f"ur{i}"} for i in range(31, 36)],
+    }
+    bag = _infer_bagian_dari_ai(d, 20, 10, 5)
+    assert bag == [
+        {"jenis": "isian", "jumlah": 5},
+        {"jenis": "pg", "jumlah": 20},
+        {"jenis": "isian", "jumlah": 5},
+        {"jenis": "uraian", "jumlah": 5},
+    ]
+
+
+def test_hibrida_ocr_ai_pulihkan_bagian_terlewat_dan_prompt():
+    """Saat AI ringan (mis. flash-lite) melewatkan Bagian I Isian 1-5 pada scan soal B. Indonesia,
+    validasi silang OCR otomatis memulihkan urutan lengkap dan menempatkan kunci Isian AI di No. 26-35."""
+    import json
+    import numpy as np
+    from asisten_ljk.soal import analisis_soal_ai, analisis_soal_offline
+
+    # Bangun hasil OCR awal: Isian 1-5 -> PG 6-25 -> Isian 26-35 -> Uraian 36-40
+    baris = [
+        "Mata Pelajaran : B. Indonesia",
+        "I. Isilah dengan jawaban yang paling tepat!",
+        *[f"{i}. Pertanyaan bacaan ke-{i}?" for i in range(1, 6)],
+        "II. Berilah tanda silang (X) pada huruf A, B, C, atau D!",
+        *[f"{i}. Soal pilihan ganda ke-{i}\nA. a B. b C. c D. d" for i in range(6, 26)],
+        "III. Isilah titik-titik pada soal di bawah ini!",
+        *[f"{i}. Soal isian singkat ke-{i} ...." for i in range(26, 36)],
+        "IV. Jawablah soal-soal di bawah ini secara jelas dan lengkap!",
+        *[f"{i}. Soal uraian ke-{i}!" for i in range(36, 41)],
+    ]
+    teks_ocr = "\n".join(baris)
+    pra = analisis_soal_offline(teks_ocr, sumber_ocr=True)
+    assert pra.susunan["bagian"] == [
+        {"jenis": "isian", "jumlah": 5},
+        {"jenis": "pg", "jumlah": 20},
+        {"jenis": "isian", "jumlah": 10},
+        {"jenis": "uraian", "jumlah": 5},
+    ]
+
+    # 1. Kasus terburuk: AI ringan melewatkan Bagian I (hanya kirim 20 PG, 10 Isian, 5 Uraian)
+    prompt_terkirim = []
+
+    class _KlienMockMelewatkan:
+        aktif = True
+        info = {"nama": "Google Gemini"}
+        model = "gemini-3.5-flash-lite"
+
+        def tanya_multi(self, prompt, gambar_list):
+            prompt_terkirim.append(prompt)
+            return json.dumps({
+                "mapel": "B. Indonesia",
+                "opsi": "ABCD",
+                "jumlah_pg": 20,
+                "jumlah_isian": 10,
+                "jumlah_uraian": 5,
+                "pg": [{"no": i, "kunci": "ABCD"[(i - 1) % 4]} for i in range(1, 21)],
+                "isian": [
+                    {"no": 1, "kunci": "eksplanasi"},
+                    *[{"no": i, "kunci": f"is_{i}"} for i in range(2, 10)],
+                    {"no": 10, "kunci": "protagonis"},
+                ],
+                "uraian": [{"no": i, "kunci": f"Skor 2 bila tepat {i}"} for i in range(1, 6)],
+            })
+
+    img_dummy = [np.full((100, 100), 255, dtype=np.uint8)]
+    h1 = analisis_soal_ai(teks_ocr, img_dummy, _KlienMockMelewatkan(), pra_offline=pra)
+    assert "PETUNJUK STRUKTUR TERDETEKSI OCR LOKAL" in prompt_terkirim[0]
+    assert "Bagian 1: ISIAN (No. 1-5, 5 soal)" in prompt_terkirim[0]
+    assert h1.susunan == {
+        "pg": 20, "isian": 15, "uraian": 5, "opsi": "ABCD",
+        "bagian": [
+            {"jenis": "isian", "jumlah": 5},
+            {"jenis": "pg", "jumlah": 20},
+            {"jenis": "isian", "jumlah": 10},
+            {"jenis": "uraian", "jumlah": 5},
+        ],
+    }
+    # Kunci Bagian I (No. 1-5) kosong, sementara 10 kunci AI tepat di No. 26-35!
+    assert [h1.kunci["isian"][str(i)] for i in range(1, 6)] == ["", "", "", "", ""]
+    assert h1.kunci["isian"]["26"] == "eksplanasi"
+    assert h1.kunci["isian"]["35"] == "protagonis"
+    assert list(h1.kunci["pg"].keys()) == [str(i) for i in range(6, 26)]
+    assert list(h1.kunci["uraian"].keys()) == [str(i) for i in range(36, 41)]
+    assert any("lintas-cek OCR" in c for c in h1.catatan)
+
+    # 2. Kasus normal: AI mengembalikan semua 40 kunci tapi lupa field 'bagian' -> urutan OCR tetap dipakai
+    class _KlienMockLengkapTanpaBagian:
+        aktif = True
+        info = {"nama": "Google Gemini"}
+        model = "gemini-3.5-flash-lite"
+
+        def tanya_multi(self, prompt, gambar_list):
+            return json.dumps({
+                "mapel": "B. Indonesia",
+                "opsi": "ABCD",
+                "jumlah_pg": 20,
+                "jumlah_isian": 15,
+                "jumlah_uraian": 5,
+                "pg": [{"no": i, "kunci": "A"} for i in range(1, 21)],
+                "isian": [{"no": i, "kunci": f"k{i}"} for i in range(1, 16)],
+                "uraian": [{"no": i, "kunci": f"u{i}"} for i in range(1, 6)],
+            })
+
+    h2 = analisis_soal_ai(teks_ocr, img_dummy, _KlienMockLengkapTanpaBagian(), pra_offline=pra)
+    assert h2.susunan["bagian"] == pra.susunan["bagian"]
+    assert h2.kunci["isian"]["1"] == "k1" and h2.kunci["isian"]["5"] == "k5"
+    assert h2.kunci["isian"]["26"] == "k6" and h2.kunci["isian"]["35"] == "k15"
 
 
 

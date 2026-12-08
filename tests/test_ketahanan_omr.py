@@ -195,3 +195,47 @@ def test_benchmark_40_lembar_kecepatan_dan_akurasi(tmp_path):
     akurasi = benar / total_kotak
     assert salah_diam == 0, f"Ada {salah_diam} salah nilai diam-diam!"
     assert akurasi >= 0.999, f"Akurasi {akurasi:.4%} di bawah 99,9% ({benar}/{total_kotak})"
+
+
+def test_scan_hitam_putih_kontras_tinggi_dan_sudut_terlipat(tmp_path):
+    """Scan B&W/kontras tinggi menghitamkan huruf abu-abu A/B/C/D, 0..9, 1/2 dan garis tipis,
+    namun OMR harus tetap 100% ok (tidak ragu/ganda palsu) serta tahan 1 penanda sudut bergeser."""
+    import cv2
+
+    peng = pengaturan(tmp_path)
+    u = ujian_contoh(peng)
+    scan = tmp_path / "scan_bw"
+    scan.mkdir()
+    versi = u.versi_terakhir()
+    L = u.layout(versi)
+    pages = si.render_pdf(u.pdf(versi), 300)
+
+    isi = _isi_standar(20, coret={25, 33}, skor_guru={31: 2, 32: 1, 34: 2, 35: 1})
+    berkas = []
+    for h in (1, 2):
+        img = si.isi_halaman(pages[h - 1], L["halaman"][str(h)], isi, 300, tinta_guru=110, seed=70 + h)
+        sc = si.pindai(img, 300, si.Cacat(dpi=200, sudut=1.0, geser_mm=(2.0, -2.0)), seed=70 + h)
+        # Binarisasi kontras tinggi: semua huruf abu-abu muda (158) & garis tipis (184) jadi hitam pekat (0).
+        _, sc_bw = cv2.threshold(sc, 210, 255, cv2.THRESH_BINARY)
+        if h == 2:
+            # Geser 1 penanda sudut kiri-bawah ~18 px (meniru kertas sedikit terlipat saat ditarik scanner).
+            hh, ww = sc_bw.shape
+            pot = sc_bw[hh - 260:hh, 0:260].copy()
+            sc_bw[hh - 260:hh, 0:260] = 255
+            sc_bw[hh - 242:hh, 18:260] = pot[:242, :242]
+        p_img = scan / f"bw_hal{h}.jpg"
+        baca.simpan_jpg(p_img, sc_bw, 92)
+        berkas.append(p_img)
+
+    p = Penilai(peng)
+    imp = p.impor(berkas)
+    assert imp.terbaca == 2, imp.pesan
+    rk = hitung(u)
+    assert 20 in rk.siswa, f"Absen 20 gagal terbaca pada scan B&W (absen_ragu={len(rk.absen_ragu)})"
+    hs = rk.siswa[20]
+    assert all(v["status"] == "ok" for v in hs.pg.values()), hs.pg
+    assert hs.skor["pg"] == pytest.approx(30.0)
+    assert hs.skor["isian"] == pytest.approx(18.0)
+    assert hs.skor["uraian"] == pytest.approx(30.0)
+    assert not rk.cek, f"Seharusnya tidak ada butir ragu palsu: {rk.cek}"
+    p.tutup()

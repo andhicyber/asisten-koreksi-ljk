@@ -93,13 +93,135 @@ def urai_qr(teks: str):
     return None
 
 
-def nomor_soal(susunan: dict) -> dict[str, list[int]]:
-    n_pg, n_is, n_ur = susunan["pg"], susunan["isian"], susunan["uraian"]
-    return {
-        "pg": list(range(1, n_pg + 1)),
-        "isian": list(range(n_pg + 1, n_pg + n_is + 1)),
-        "uraian": list(range(n_pg + n_is + 1, n_pg + n_is + n_ur + 1)),
+def normalisasi_bagian(susunan: dict) -> list[dict]:
+    """Kembalikan daftar bagian berurutan [{'jenis': ..., 'jumlah': ...}] yang cocok dengan total susunan.
+
+    Bila `susunan["bagian"]` tidak ada atau tidak cocok dengan total `pg`/`isian`/`uraian`,
+    otomatis kembali ke urutan baku: PG -> Isian -> Uraian.
+    """
+    baku = [
+        {"jenis": k, "jumlah": int(susunan.get(k, 0))}
+        for k in ("pg", "isian", "uraian")
+        if int(susunan.get(k, 0)) > 0
+    ]
+    mentah = susunan.get("bagian")
+    if not isinstance(mentah, list) or not mentah:
+        return baku
+    bersih: list[dict] = []
+    tot = {"pg": 0, "isian": 0, "uraian": 0}
+    for item in mentah:
+        if not isinstance(item, dict):
+            return baku
+        jenis = str(item.get("jenis", "")).strip().lower()
+        try:
+            jml = int(item.get("jumlah", 0))
+        except (TypeError, ValueError):
+            return baku
+        if jenis not in tot or jml <= 0:
+            if jml == 0 and jenis in tot:
+                continue
+            return baku
+        tot[jenis] += jml
+        if bersih and bersih[-1]["jenis"] == jenis:
+            bersih[-1]["jumlah"] += jml
+        else:
+            bersih.append({"jenis": jenis, "jumlah": jml})
+    if any(tot[k] != int(susunan.get(k, 0)) for k in tot):
+        return baku
+    return bersih or baku
+
+
+def bagian_baku(bagian: list[dict]) -> bool:
+    """True bila urutan bagian sama persis dengan urutan baku (PG -> Isian -> Uraian)."""
+    urutan = {"pg": 0, "isian": 1, "uraian": 2}
+    terakhir = -1
+    for b in bagian:
+        p = urutan.get(b["jenis"], -1)
+        if p <= terakhir:
+            return False
+        terakhir = p
+    return True
+
+
+def normalisasi_susunan(susunan: dict) -> dict:
+    """Bersihkan dict susunan; hanya simpan kunci `bagian` jika urutannya non-baku."""
+    opsi = "ABC" if str(susunan.get("opsi", "ABCD")).strip().upper() == "ABC" else "ABCD"
+    dasar = {
+        "pg": int(susunan.get("pg", 0)),
+        "isian": int(susunan.get("isian", 0)),
+        "uraian": int(susunan.get("uraian", 0)),
+        "opsi": opsi,
     }
+    bag = normalisasi_bagian({**dasar, "bagian": susunan.get("bagian")})
+    if bag and not bagian_baku(bag):
+        dasar["bagian"] = bag
+    return dasar
+
+
+def sesuaikan_bagian(bagian_asal: list[dict] | None, pg: int, isian: int, uraian: int) -> list[dict] | None:
+    """Sesuaikan daftar bagian non-baku ketika jumlah soal diubah sedikit di UI."""
+    if not bagian_asal:
+        return None
+    target = {"pg": int(pg), "isian": int(isian), "uraian": int(uraian)}
+    cur = [dict(b) for b in bagian_asal if isinstance(b, dict) and b.get("jenis") in target and int(b.get("jumlah", 0)) > 0]
+    if not cur:
+        return None
+    for jenis, t_jml in target.items():
+        idx_list = [i for i, b in enumerate(cur) if b["jenis"] == jenis]
+        saat_ini = sum(cur[i]["jumlah"] for i in idx_list)
+        if saat_ini == t_jml:
+            continue
+        if t_jml == 0:
+            cur = [b for b in cur if b["jenis"] != jenis]
+        elif not idx_list:
+            cur.append({"jenis": jenis, "jumlah": t_jml})
+        elif t_jml > saat_ini:
+            cur[idx_list[-1]]["jumlah"] += t_jml - saat_ini
+        else:
+            kurang = saat_ini - t_jml
+            for i in reversed(idx_list):
+                if kurang <= 0:
+                    break
+                ambil = min(cur[i]["jumlah"], kurang)
+                cur[i]["jumlah"] -= ambil
+                kurang -= ambil
+            cur = [b for b in cur if b["jumlah"] > 0]
+    gabung: list[dict] = []
+    for b in cur:
+        if gabung and gabung[-1]["jenis"] == b["jenis"]:
+            gabung[-1]["jumlah"] += b["jumlah"]
+        else:
+            gabung.append(b)
+    if not gabung or bagian_baku(gabung):
+        return None
+    return gabung
+
+
+def format_rentang_nomor(nums: list[int]) -> str:
+    """Format daftar nomor terurut menjadi rentang ringkas, mis. [1..5, 26..35] -> '1–5, 26–35'."""
+    if not nums:
+        return ""
+    urut = sorted(nums)
+    kelompok: list[str] = []
+    awal = akhir = urut[0]
+    for n in urut[1:]:
+        if n == akhir + 1:
+            akhir = n
+        else:
+            kelompok.append(f"{awal}–{akhir}" if awal != akhir else str(awal))
+            awal = akhir = n
+    kelompok.append(f"{awal}–{akhir}" if awal != akhir else str(awal))
+    return ", ".join(kelompok)
+
+
+def nomor_soal(susunan: dict) -> dict[str, list[int]]:
+    hasil: dict[str, list[int]] = {"pg": [], "isian": [], "uraian": []}
+    cur = 1
+    for b in normalisasi_bagian(susunan):
+        j = int(b["jumlah"])
+        hasil[b["jenis"]].extend(range(cur, cur + j))
+        cur += j
+    return hasil
 
 
 def periksa_susunan(susunan: dict) -> None:
@@ -137,11 +259,139 @@ def _tinggi_isian(n: int, baris_tulis: int) -> float:
     return JUDUL_BAGIAN + math.ceil(n / 2) * (baris_tulis * BARIS + 6) + 4
 
 
+def _rencana_berurutan(bagian: list[dict], ruang: float, isian_baris_pref: int) -> list[dict] | None:
+    """Alirkan bagian soal sesuai urutan aslinya ke 1..MAKS_HALAMAN halaman."""
+    halaman: list[dict] = []
+
+    def hal_baru() -> dict:
+        if len(halaman) >= MAKS_HALAMAN:
+            raise ValueError("Soal terlalu banyak untuk lembar jawab (maksimal 3 halaman).")
+        h = {"pg": [], "isian": [], "isian_baris": isian_baris_pref, "uraian": [], "uraian_baris": 0, "seksi": []}
+        halaman.append(h)
+        return h
+
+    cur_hal = hal_baru()
+    sisa = ruang
+    cur_no = 1
+    for idx_b, b in enumerate(bagian):
+        jenis = b["jenis"]
+        jml = int(b["jumlah"])
+        nums = list(range(cur_no, cur_no + jml))
+        cur_no += jml
+        huruf = chr(ord("A") + idx_b)
+
+        if jenis == "pg":
+            tinggi = _tinggi_pg(len(nums))
+            if tinggi > sisa and cur_hal["seksi"]:
+                cur_hal = hal_baru()
+                sisa = ruang
+            if tinggi > sisa:
+                return None
+            cur_hal["pg"].extend(nums)
+            cur_hal["seksi"].append({"jenis": "pg", "nomor": nums, "baris": 0, "huruf": huruf})
+            sisa -= tinggi + 6
+
+        elif jenis == "isian":
+            antre = list(nums)
+            pertama = True
+            while antre:
+                dipasang = False
+                baris_coba = (isian_baris_pref, 1) if isian_baris_pref > 1 else (1,)
+                for bt in baris_coba:
+                    t = _tinggi_isian(len(antre), bt)
+                    if t <= sisa:
+                        cur_hal["isian"].extend(antre)
+                        cur_hal["isian_baris"] = bt
+                        cur_hal["seksi"].append({
+                            "jenis": "isian", "nomor": antre, "baris": bt,
+                            "huruf": huruf if pertama else "",
+                        })
+                        sisa -= t + 6
+                        antre = []
+                        dipasang = True
+                        break
+                if dipasang:
+                    break
+                if cur_hal["seksi"]:
+                    cur_hal = hal_baru()
+                    sisa = ruang
+                    continue
+                muat = []
+                bt_pilih = 1
+                for bt in baris_coba:
+                    calon = list(antre)
+                    while calon and _tinggi_isian(len(calon), bt) > sisa:
+                        calon = calon[:-2] if len(calon) > 2 else calon[:-1]
+                    if calon:
+                        muat, bt_pilih = calon, bt
+                        break
+                if not muat:
+                    return None
+                cur_hal["isian"].extend(muat)
+                cur_hal["isian_baris"] = bt_pilih
+                cur_hal["seksi"].append({
+                    "jenis": "isian", "nomor": muat, "baris": bt_pilih,
+                    "huruf": huruf if pertama else "",
+                })
+                antre = antre[len(muat):]
+                sisa -= _tinggi_isian(len(muat), bt_pilih) + 6
+                pertama = False
+
+        elif jenis == "uraian":
+            antre = list(nums)
+            pertama = True
+            while antre:
+                tersedia = sisa - JUDUL_BAGIAN - 4
+                per_soal_min = 2 * BARIS + 8
+                muat_n = min(len(antre), int(tersedia // per_soal_min)) if tersedia > 0 else 0
+                if cur_hal["seksi"] and muat_n < len(antre):
+                    cur_hal = hal_baru()
+                    sisa = ruang
+                    continue
+                if muat_n <= 0:
+                    if cur_hal["seksi"]:
+                        cur_hal = hal_baru()
+                        sisa = ruang
+                        continue
+                    return None
+                baris_tulis = max(2, min(8, int(((tersedia / muat_n) - 8) // BARIS)))
+                pot = antre[:muat_n]
+                cur_hal["uraian"].extend(pot)
+                cur_hal["uraian_baris"] = baris_tulis
+                cur_hal["seksi"].append({
+                    "jenis": "uraian", "nomor": pot, "baris": baris_tulis,
+                    "huruf": huruf if pertama else "",
+                })
+                antre = antre[muat_n:]
+                sisa -= JUDUL_BAGIAN + muat_n * (baris_tulis * BARIS + 8) + 4
+                pertama = False
+    return halaman
+
+
 def rencana_halaman(susunan: dict) -> list[dict]:
     """Bagi bagian soal ke halaman. Hasil: daftar halaman berisi bagian."""
     periksa_susunan(susunan)
-    no = nomor_soal(susunan)
+    bagian = normalisasi_bagian(susunan)
     ruang = Y_BAWAH - Y_ISI
+
+    if not bagian_baku(bagian):
+        r2 = None
+        try:
+            r2 = _rencana_berurutan(bagian, ruang, 2)
+        except ValueError:
+            r2 = None
+        r1 = None
+        try:
+            r1 = _rencana_berurutan(bagian, ruang, 1)
+        except ValueError:
+            r1 = None
+        if r2 is not None and (r1 is None or len(r2) <= len(r1)):
+            return r2
+        if r1 is not None:
+            return r1
+        raise ValueError("Soal terlalu banyak untuk lembar jawab (maksimal 3 halaman).")
+
+    no = nomor_soal(susunan)
     hal1: dict = {"pg": no["pg"], "isian": [], "isian_baris": 2, "uraian": [], "uraian_baris": 0}
     sisa = ruang - _tinggi_pg(len(no["pg"]))
     isian_dipindah = False
@@ -343,7 +593,8 @@ def _kotak_pilihan(k: _Kanvas, x, y, label, tebal=1.0):
 
 
 def _judul_bagian(k: _Kanvas, y, huruf, judul):
-    k.teks(X0, y + 12, f"{huruf}. {judul}", "LJK-B", 10.5)
+    teks = f"{huruf}. {judul}" if huruf else f"{judul} (lanjutan)"
+    k.teks(X0, y + 12, teks, "LJK-B", 10.5)
 
 
 def _bagian_pg(k: _Kanvas, y, nomor: list[int], opsi: str, huruf: str, L: dict) -> float:
@@ -364,8 +615,9 @@ def _bagian_pg(k: _Kanvas, y, nomor: list[int], opsi: str, huruf: str, L: dict) 
             _kotak_pilihan(k, x, yy, hrf)
             pg[str(n)][hrf] = [x, yy, KOTAK]
     for cidx in range(kol):
+        nama_blok = f"pg-{cidx + 1}" if nomor[0] == 1 else f"pg-{nomor[0]}-{cidx + 1}"
         L.setdefault("blok", []).append({
-            "nama": f"pg-{cidx + 1}",
+            "nama": nama_blok,
             "kotak": [X0 + cidx * lebar_kol, y - 4, lebar_kol, baris * PG_BARIS + 4]})
     return y + baris * PG_BARIS + 8
 
@@ -427,8 +679,9 @@ def buat_lembar(path_pdf: Path | str | None, *, ujian_id: str, versi: int, mapel
                 identitas: dict, susunan: dict) -> tuple[dict, bytes]:
     """Gambar lembar jawab. Mengembalikan (layout, isi PDF)."""
     _font()
-    rencana = rencana_halaman(susunan)
-    opsi = susunan.get("opsi", "ABCD")
+    sus_bersih = normalisasi_susunan(susunan)
+    rencana = rencana_halaman(sus_bersih)
+    opsi = sus_bersih["opsi"]
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle(f"Lembar Jawaban {mapel}")
@@ -443,15 +696,15 @@ def buat_lembar(path_pdf: Path | str | None, *, ujian_id: str, versi: int, mapel
         "ujian_id": ujian_id,
         "versi": versi,
         "mapel": mapel,
-        "susunan": dict(susunan, opsi=opsi),
-        "nomor": nomor_soal(susunan),
+        "susunan": sus_bersih,
+        "nomor": nomor_soal(sus_bersih),
         "halaman": {},
     }
     n_hal = len(rencana)
     huruf_iter = iter("ABCDEF")
     huruf_bagian = {}
     for bag in ("pg", "isian", "uraian"):
-        if susunan[bag]:
+        if sus_bersih[bag]:
             huruf_bagian[bag] = next(huruf_iter)
     for i, r in enumerate(rencana, start=1):
         L: dict = {}
@@ -459,12 +712,21 @@ def buat_lembar(path_pdf: Path | str | None, *, ujian_id: str, versi: int, mapel
         _kepala(k, identitas, mapel, i, n_hal, L, isi_qr(ujian_id, versi, i))
         _identitas(k, L)
         y = Y_ISI
-        if r["pg"]:
-            y = _bagian_pg(k, y, r["pg"], opsi, huruf_bagian["pg"], L) + 6
-        if r["isian"]:
-            y = _bagian_isian(k, y, r["isian"], r["isian_baris"], huruf_bagian["isian"], L) + 6
-        if r["uraian"]:
-            y = _bagian_uraian(k, y, r["uraian"], r["uraian_baris"], huruf_bagian["uraian"], L)
+        if r.get("seksi"):
+            for sek in r["seksi"]:
+                if sek["jenis"] == "pg":
+                    y = _bagian_pg(k, y, sek["nomor"], opsi, sek["huruf"], L) + 6
+                elif sek["jenis"] == "isian":
+                    y = _bagian_isian(k, y, sek["nomor"], sek["baris"], sek["huruf"], L) + 6
+                elif sek["jenis"] == "uraian":
+                    y = _bagian_uraian(k, y, sek["nomor"], sek["baris"], sek["huruf"], L) + 6
+        else:
+            if r["pg"]:
+                y = _bagian_pg(k, y, r["pg"], opsi, huruf_bagian["pg"], L) + 6
+            if r["isian"]:
+                y = _bagian_isian(k, y, r["isian"], r["isian_baris"], huruf_bagian["isian"], L) + 6
+            if r["uraian"]:
+                y = _bagian_uraian(k, y, r["uraian"], r["uraian_baris"], huruf_bagian["uraian"], L)
         pesan = ("Lanjutkan ke halaman berikutnya." if i < n_hal
                  else "Periksa lagi jawabanmu sebelum dikumpulkan.")
         k.teks(W / 2, H - TEPI - 8, pesan, size=8, warna=ABU, rata="tengah")

@@ -6,10 +6,10 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFrame, 
                                QInputDialog, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
 from ..data import Ujian
-from ..lembar import BATAS, buat_lembar, nomor_soal, rencana_halaman
+from ..lembar import buat_lembar, normalisasi_bagian, normalisasi_susunan, rencana_halaman
 from ..nilai import bobot_kunci, bobot_otomatis, kunci_lengkap, skor_maks
-from .gaya import (AlurLayout, BarisPil, Langkah, Pesan, angka, baris, buka, chip, kartu, kartu_judul, kepala_halaman, kolom, label,
-                   pemisah, pixmap_dari, tombol, tanya)
+from .gaya import (AlurLayout, BarisPil, EditorBagianSoal, Pesan, angka, baris, buka, chip, kartu, kartu_judul,
+                   kepala_halaman, kolom, label, pemisah, pixmap_dari, tombol, tanya)
 from .hal_dasar import Halaman
 
 BARU = "__baru__"
@@ -64,20 +64,14 @@ class HalLembar(Halaman):
         atas.addWidget(kolom("Nama mapel", self.nama), 1, Qt.AlignTop)
         atas.addWidget(kolom("Kelas", self.kelas, "Dari menu Identitas"), 1, Qt.AlignTop)
         g.addLayout(atas)
-        self.spin = {}
-        for k, judul in [("pg", "Pilihan ganda"), ("isian", "Isian singkat"), ("uraian", "Uraian")]:
-            s = Langkah(0, BATAS[k])
-            s.valueChanged.connect(self._ubah)
-            self.spin[k] = s
-            self.spin[k + "_rentang"] = label("", "kecil")
-            kiri_b = QVBoxLayout()
-            kiri_b.setSpacing(0)
-            kiri_b.addWidget(label(f"<b>{judul}</b>", wrap=False))
-            kiri_b.addWidget(self.spin[k + "_rentang"])
-            h = QHBoxLayout()
-            h.addLayout(kiri_b, 1)
-            h.addWidget(s)
-            g.addLayout(h)
+        self.editor_bagian = EditorBagianSoal(
+            judul_atas="Urutan bagian soal (sesuai naskah)",
+            sub_atas="Pakai ↑ ↓ untuk ubah urutan",
+            awalan_nomor="Nomor ",
+            tombol_tambah_di_atas=False,
+        )
+        self.editor_bagian.berubah.connect(self._ubah)
+        g.addWidget(self.editor_bagian)
         opsi = QHBoxLayout()
         opsi.addWidget(label("<b>Pilihan PG</b>", wrap=False), 1)
         self.opsi = QButtonGroup(self)
@@ -109,7 +103,7 @@ class HalLembar(Halaman):
         h = QHBoxLayout()
         h.setSpacing(24)
         kk = kartu(kiri, margin=20)
-        kk.setFixedWidth(420)
+        kk.setFixedWidth(452)
         h.addWidget(kk, 0, Qt.AlignTop)
         h.addWidget(kanan, 1, Qt.AlignTop)
         self.v.addLayout(h)
@@ -145,8 +139,7 @@ class HalLembar(Halaman):
             sus = {"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}
             self.nama.setText(m[1:] if m.startswith("~") else "")
             self.nama.setReadOnly(False)
-        for k in ("pg", "isian", "uraian"):
-            self.spin[k].setValue(sus[k])
+        self.editor_bagian.atur(normalisasi_bagian(sus))
         for b in self.opsi.buttons():
             b.setChecked(b.text() == ("A–C" if sus.get("opsi") == "ABC" else "A–D"))
         self._isi_ulang = False
@@ -161,17 +154,16 @@ class HalLembar(Halaman):
 
     def susunan(self):
         opsi = "ABC" if any(b.isChecked() and b.text() == "A–C" for b in self.opsi.buttons()) else "ABCD"
-        return {"pg": self.spin["pg"].value(), "isian": self.spin["isian"].value(),
-                "uraian": self.spin["uraian"].value(), "opsi": opsi}
+        bag = self.editor_bagian.bagian()
+        pg = sum(b["jumlah"] for b in bag if b["jenis"] == "pg")
+        isian = sum(b["jumlah"] for b in bag if b["jenis"] == "isian")
+        uraian = sum(b["jumlah"] for b in bag if b["jenis"] == "uraian")
+        return normalisasi_susunan({"pg": pg, "isian": isian, "uraian": uraian, "opsi": opsi, "bagian": bag})
 
     def _ubah(self):
         if self._isi_ulang:
             return
         sus = self.susunan()
-        no = nomor_soal(sus)
-        for k in ("pg", "isian", "uraian"):
-            n = no[k]
-            self.spin[k + "_rentang"].setText(f"Nomor {n[0]}–{n[-1]}" if n else "Tidak ada")
         info = []
         nama_f = "".join(c for c in (self.nama.text().strip() or "Mapel") if c.isalnum() or c in "._-")
         if self.mapel:
@@ -371,29 +363,13 @@ class HalKunci(Halaman):
         self.b_otomatis = tombol("Kembalikan otomatis", self._bobot_otomatis, "tautan")
         self.v.addWidget(kartu_judul("Bobot nilai", baris(self.b_otomatis, self.total, regang=0), gb,
                                      self.catatan_bobot, garis=False))
-        # Kunci
-        self.kotak_pg = QWidget()
-        self.grid_pg = QGridLayout(self.kotak_pg)
-        self.grid_pg.setContentsMargins(0, 0, 0, 0)
-        self.grid_pg.setVerticalSpacing(12)
-        self.k_pg = kartu_judul("A. Pilihan ganda", "Klik huruf yang benar. Bila ada dua jawaban benar, klik keduanya.",
-                                self.kotak_pg)
-        self.v.addWidget(self.k_pg)
-        self.kotak_is = QWidget()
-        self.grid_is = QGridLayout(self.kotak_is)
-        self.grid_is.setContentsMargins(0, 0, 0, 0)
-        self.grid_is.setVerticalSpacing(10)
-        self.grid_is.setHorizontalSpacing(12)
-        self.k_is = kartu_judul("B. Isian", "Jawaban lain yang juga benar dipisah dengan tanda / (contoh: 8 / delapan)",
-                                self.kotak_is)
-        self.v.addWidget(self.k_is)
-        self.kotak_ur = QWidget()
-        self.grid_ur = QGridLayout(self.kotak_ur)
-        self.grid_ur.setContentsMargins(0, 0, 0, 0)
-        self.grid_ur.setVerticalSpacing(10)
-        self.k_ur = kartu_judul("C. Uraian", "Pedoman untuk guru; skor 0/1/2 diberi guru lewat tanda di lembar",
-                                self.kotak_ur)
-        self.v.addWidget(self.k_ur)
+        # Kunci: kartu bagian dibuat dinamis mengikuti urutan bagian pada lembar jawab
+        self.wadah_seksi = QWidget()
+        self.lay_seksi = QVBoxLayout(self.wadah_seksi)
+        self.lay_seksi.setContentsMargins(0, 0, 0, 0)
+        self.lay_seksi.setSpacing(14)
+        self.v.addWidget(self.wadah_seksi)
+        self.kartu_seksi: list[QFrame] = []
         self.v.addStretch(1)
         self.mapel = None
 
@@ -402,9 +378,10 @@ class HalKunci(Halaman):
         self.pil.isi(_pil_mapel(self.ctx), m)
         self._pilih(m)
 
-    def _bersih(self, grid):
-        while grid.count():
-            w = grid.takeAt(0).widget()
+    def _bersih(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            w = it.widget() if it else None
             if w:
                 w.hide()
                 w.setParent(None)
@@ -413,16 +390,14 @@ class HalKunci(Halaman):
     def _pilih(self, m):
         self.pesan.sembunyi()
         self.mapel = m
-        for g in (self.grid_pg, self.grid_is, self.grid_ur):
-            self._bersih(g)
+        self._bersih(self.lay_seksi)
+        self.kartu_seksi = []
         self.pg_tombol, self.e_isian, self.e_uraian = {}, {}, {}
         u = self.ctx.ujian(m) if m else None
         sus = u.susunan() if u else None
         if not sus:
             self.ringkas.setText("Belum ada lembar jawab. Buat dulu di menu Buat lembar jawab.")
             self.lencana_ubah.hide()
-            for k in (self.k_pg, self.k_is, self.k_ur):
-                k.hide()
             return
         self.ctx.pilih_mapel(m)
         self.sus = sus
@@ -432,54 +407,77 @@ class HalKunci(Halaman):
         self.ringkas.setText(f"Susunan dari lembar jawab:&nbsp;&nbsp;<b>{sus['pg']} PG "
                              f"({opsi[0]}–{opsi[-1]}) · {sus['isian']} isian · {sus['uraian']} uraian</b>")
         self.lencana_ubah.setVisible(versi_akhir > 1)
-        no = nomor_soal(sus)
-        huruf_bagian = iter("ABC")
-        for k, kartu_k, judul in (("pg", self.k_pg, "Pilihan ganda"), ("isian", self.k_is, "Isian"),
-                                  ("uraian", self.k_ur, "Uraian")):
-            if no[k]:
-                kartu_k.findChild(QLabel, "judulKartu").setText(f"{next(huruf_bagian)}. {judul}")
-        kol = 3
-        for idx, n in enumerate(no["pg"]):
-            r, c = divmod(idx, kol)
-            w = QWidget()
-            h = QHBoxLayout(w)
-            h.setContentsMargins(0, 0, 30, 0)
-            h.setSpacing(8)
-            nl = label(str(n), wrap=False)
-            nl.setFixedWidth(26)
-            h.addWidget(nl)
-            pilihan = (kunci.get("pg", {}).get(str(n)) or "").upper()
-            self.pg_tombol[n] = []
-            for hrf in opsi:
-                b = tombol(hrf, nama="lingkaran")
-                b.setCheckable(True)
-                b.setChecked(hrf in pilihan)
-                h.addWidget(b)
-                self.pg_tombol[n].append(b)
-            h.addStretch(1)
-            self.grid_pg.addWidget(w, r, c)
-        for idx, n in enumerate(no["isian"]):
-            e = QLineEdit(kunci.get("isian", {}).get(str(n), ""))
-            e.setPlaceholderText("Ketik jawaban")
-            e.setMinimumHeight(40)
-            self.e_isian[n] = e
-            r, c = divmod(idx, 2)
-            nl = label(f"<b>{n}</b>", wrap=False)
-            nl.setFixedWidth(26)
-            self.grid_is.addWidget(nl, r, c * 2)
-            self.grid_is.addWidget(e, r, c * 2 + 1)
-        for idx, n in enumerate(no["uraian"]):
-            e = QPlainTextEdit(kunci.get("uraian", {}).get(str(n), ""))
-            e.setPlaceholderText("Contoh: skor 2 bila menyebut 2 contoh benar, skor 1 bila 1 contoh")
-            e.setFixedHeight(58)
-            self.e_uraian[n] = e
-            nl = label(f"<b>{n}</b>", wrap=False)
-            nl.setFixedWidth(26)
-            self.grid_ur.addWidget(nl, idx, 0, Qt.AlignTop)
-            self.grid_ur.addWidget(e, idx, 1)
-        self.k_pg.setVisible(bool(no["pg"]))
-        self.k_is.setVisible(bool(no["isian"]))
-        self.k_ur.setVisible(bool(no["uraian"]))
+
+        meta_seksi = {
+            "pg": ("Pilihan ganda", "Klik huruf yang benar. Bila ada dua jawaban benar, klik keduanya."),
+            "isian": ("Isian", "Jawaban lain yang juga benar dipisah dengan tanda / (contoh: 8 / delapan)"),
+            "uraian": ("Uraian", "Pedoman untuk guru; skor 0/1/2 diberi guru lewat tanda di lembar"),
+        }
+        no_saat_ini = 1
+        for idx_bag, bag in enumerate(normalisasi_bagian(sus)):
+            jenis = bag["jenis"]
+            jml = int(bag["jumlah"])
+            huruf = chr(65 + idx_bag)
+            awal, akhir = no_saat_ini, no_saat_ini + jml - 1
+            no_saat_ini += jml
+            rentang = f"No. {awal}" if awal == akhir else f"No. {awal}–{akhir}"
+            judul_bag, ket_bag = meta_seksi[jenis]
+            kotak = QWidget()
+            grid = QGridLayout(kotak)
+            grid.setContentsMargins(0, 0, 0, 0)
+            if jenis == "pg":
+                grid.setVerticalSpacing(12)
+                kol = 3
+                for idx, n in enumerate(range(awal, akhir + 1)):
+                    r, c = divmod(idx, kol)
+                    w = QWidget()
+                    h = QHBoxLayout(w)
+                    h.setContentsMargins(0, 0, 30, 0)
+                    h.setSpacing(8)
+                    nl = label(str(n), wrap=False)
+                    nl.setFixedWidth(26)
+                    h.addWidget(nl)
+                    pilihan = (kunci.get("pg", {}).get(str(n)) or "").upper()
+                    self.pg_tombol[n] = []
+                    for hrf in opsi:
+                        b = tombol(hrf, nama="lingkaran")
+                        b.setCheckable(True)
+                        b.setChecked(hrf in pilihan)
+                        h.addWidget(b)
+                        self.pg_tombol[n].append(b)
+                    h.addStretch(1)
+                    grid.addWidget(w, r, c)
+            elif jenis == "isian":
+                grid.setVerticalSpacing(10)
+                grid.setHorizontalSpacing(12)
+                for idx, n in enumerate(range(awal, akhir + 1)):
+                    e = QLineEdit(kunci.get("isian", {}).get(str(n), ""))
+                    e.setPlaceholderText("Ketik jawaban")
+                    e.setMinimumHeight(40)
+                    self.e_isian[n] = e
+                    r, c = divmod(idx, 2)
+                    nl = label(f"<b>{n}</b>", wrap=False)
+                    nl.setFixedWidth(26)
+                    grid.addWidget(nl, r, c * 2)
+                    grid.addWidget(e, r, c * 2 + 1)
+            else:
+                grid.setVerticalSpacing(10)
+                for idx, n in enumerate(range(awal, akhir + 1)):
+                    e = QPlainTextEdit(kunci.get("uraian", {}).get(str(n), ""))
+                    e.setPlaceholderText("Contoh: skor 2 bila menyebut 2 contoh benar, skor 1 bila 1 contoh")
+                    e.setFixedHeight(58)
+                    self.e_uraian[n] = e
+                    nl = label(f"<b>{n}</b>", wrap=False)
+                    nl.setFixedWidth(26)
+                    grid.addWidget(nl, idx, 0, Qt.AlignTop)
+                    grid.addWidget(e, idx, 1)
+            k_seksi = kartu_judul(
+                f"{huruf}. {judul_bag} <span style='font-size:13px; font-weight:500; color:#56627A'>· {rentang}</span>",
+                ket_bag,
+                kotak,
+            )
+            self.lay_seksi.addWidget(k_seksi)
+            self.kartu_seksi.append(k_seksi)
         b = bobot_kunci(kunci, sus)
         for k in ("pg", "isian", "uraian"):
             s = self.bobot[k]

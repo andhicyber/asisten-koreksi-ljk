@@ -6,7 +6,7 @@ pasal 7(b): nama pembuat asli wajib dipertahankan (lihat LICENSE dan AUTHORS).
 """
 
 NAMA_APLIKASI = "Asisten Koreksi LJK"
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 # Syarat tambahan GPL-3.0 pasal 7(b): jangan dihapus atau diganti.
 PEMBUAT_ASLI = ("Andhi", "Nurul", "Fitri")

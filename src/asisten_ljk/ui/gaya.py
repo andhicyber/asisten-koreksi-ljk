@@ -110,6 +110,23 @@ QPushButton#langkah {{ min-width: 42px; max-width: 42px; min-height: 42px; max-h
     border-radius: 10px; font-size: 18px; font-weight: 600; }}
 QSpinBox#angkaLangkah {{ min-width: 62px; max-width: 62px; min-height: 42px; font-size: 18px; font-weight: 700;
     padding: 0; border-radius: 10px; }}
+QFrame#barisBagian {{ background: #FAFBFE; border: 1px solid {GARIS}; border-radius: 10px; }}
+QLabel#lencanaHuruf {{ background: #E8EEFC; color: {BIRU}; border-radius: 6px; font-size: 12px; font-weight: 700;
+    min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; qproperty-alignment: AlignCenter; }}
+QPushButton#langkahMini {{ min-width: 32px; max-width: 32px; min-height: 34px; max-height: 34px; padding: 0;
+    border-radius: 8px; font-size: 16px; font-weight: 600; }}
+QSpinBox#angkaMini {{ min-width: 48px; max-width: 48px; min-height: 34px; max-height: 34px; font-size: 15px;
+    font-weight: 700; padding: 0; border-radius: 8px; }}
+QPushButton#urutMini {{ min-width: 28px; max-width: 28px; min-height: 34px; max-height: 34px; padding: 0;
+    border-radius: 8px; border: 1px solid #E2E7F0; background: white; color: {TEKS2}; font-size: 12px; font-weight: 700; }}
+QPushButton#urutMini:disabled {{ color: #CBD2DC; background: #F8FAFC; border-color: #EEF1F5; }}
+QPushButton#hapusMini {{ min-width: 28px; max-width: 28px; min-height: 34px; max-height: 34px; padding: 0;
+    border-radius: 8px; border: 1px solid #F3D4D4; background: white; color: #B91C1C; font-size: 14px; font-weight: 700; }}
+QPushButton#hapusMini:disabled {{ color: #CBD2DC; background: #F8FAFC; border-color: #EEF1F5; }}
+QPushButton#tambahBagian {{ border: 1px dashed #93A4C1; background: #F8FAFC; color: {BIRU}; border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; font-weight: 600; min-height: 30px; }}
+QPushButton#tambahBagian:hover {{ background: #E8EEFC; border-color: {BIRU}; }}
+QPushButton#tambahBagian:disabled {{ color: #9AA3B2; background: #F1F3F7; border-color: #CBD2DC; }}
 QPushButton#opsiPG {{ min-width: 52px; min-height: 38px; max-height: 38px; padding: 0 10px; }}
 QPushButton#opsiPG:checked {{ background: {BIRU}; color: white; border-color: {BIRU}; }}
 QPushButton#nomor {{ min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; border-radius: 8px;
@@ -536,6 +553,238 @@ class Langkah(QWidget):
 
     def setRange(self, a, b):
         self.spin.setRange(a, b)
+
+
+_INFO_BAGIAN = {
+    "pg": ("Pilihan ganda", 5),
+    "isian": ("Isian singkat", 5),
+    "uraian": ("Uraian", 5),
+}
+
+
+class EditorBagianSoal(QWidget):
+    """Editor urutan bagian soal (A, B, C, D...) dengan tombol − [N] +, ↑, ↓, ×, dan + PG / + Isian / + Uraian."""
+    berubah = Signal()
+
+    def __init__(self, judul_atas: str = "Urutan bagian soal (sesuai naskah)",
+                 sub_atas: str = "Pakai ↑ ↓ untuk ubah urutan",
+                 awalan_nomor: str = "Nomor ",
+                 tombol_tambah_di_atas: bool = False):
+        super().__init__()
+        from ..lembar import BATAS
+
+        self._batas = dict(BATAS)
+        self._awalan_nomor = awalan_nomor
+        self._bagian: list[dict] = []
+        self._isi_ulang = False
+        self.baris_widget: list[dict] = []
+        self.tombol_tambah: dict[str, QPushButton] = {}
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+
+        # Baris judul atas
+        atas = QHBoxLayout()
+        atas.setContentsMargins(0, 0, 0, 0)
+        atas.setSpacing(8)
+        l_judul = label(judul_atas, wrap=True)
+        l_judul.setStyleSheet("font-size: 13px; font-weight: 600; color: #33415C;")
+        atas.addWidget(l_judul, 1)
+
+        if tombol_tambah_di_atas:
+            grup_t = QHBoxLayout()
+            grup_t.setContentsMargins(0, 0, 0, 0)
+            grup_t.setSpacing(6)
+            for j, teks in (("pg", "+ PG"), ("isian", "+ Isian"), ("uraian", "+ Uraian")):
+                b = tombol(teks, lambda _=False, jj=j: self.tambah(jj), "tambahBagian")
+                self.tombol_tambah[j] = b
+                grup_t.addWidget(b)
+            atas.addLayout(grup_t)
+        elif sub_atas:
+            l_sub = label(sub_atas, "kecil", wrap=False)
+            atas.addWidget(l_sub)
+        v.addLayout(atas)
+
+        # Wadah daftar baris bagian
+        self._wadah = QWidget()
+        self._lay_baris = QVBoxLayout(self._wadah)
+        self._lay_baris.setContentsMargins(0, 0, 0, 0)
+        self._lay_baris.setSpacing(8)
+        v.addWidget(self._wadah)
+
+        if not tombol_tambah_di_atas:
+            bawah = QHBoxLayout()
+            bawah.setContentsMargins(0, 2, 0, 0)
+            bawah.setSpacing(6)
+            bawah.addWidget(label("Tambah bagian:", "kecil", wrap=False))
+            for j, teks in (("pg", "+ PG"), ("isian", "+ Isian"), ("uraian", "+ Uraian")):
+                b = tombol(teks, lambda _=False, jj=j: self.tambah(jj), "tambahBagian")
+                self.tombol_tambah[j] = b
+                bawah.addWidget(b)
+            bawah.addStretch(1)
+            v.addLayout(bawah)
+
+    def atur(self, bagian: list[dict] | None):
+        """Muat daftar bagian tanpa memicu sinyal berubah."""
+        self._isi_ulang = True
+        bersih = []
+        sisa = dict(self._batas)
+        for b in bagian or []:
+            if not isinstance(b, dict):
+                continue
+            j = str(b.get("jenis", "")).strip().lower()
+            if j not in self._batas:
+                continue
+            jml = max(0, min(sisa[j], int(b.get("jumlah", 0) or 0)))
+            if jml <= 0:
+                continue
+            sisa[j] -= jml
+            bersih.append({"jenis": j, "jumlah": jml})
+        if not bersih:
+            bersih = [{"jenis": "pg", "jumlah": 20}, {"jenis": "isian", "jumlah": 10}, {"jenis": "uraian", "jumlah": 5}]
+        self._bagian = bersih
+        self._bangun_baris()
+        self._isi_ulang = False
+
+    def bagian(self) -> list[dict]:
+        return [{"jenis": b["jenis"], "jumlah": int(b["jumlah"])} for b in self._bagian if int(b["jumlah"]) > 0]
+
+    def total(self, jenis: str) -> int:
+        return sum(int(b["jumlah"]) for b in self._bagian if b["jenis"] == jenis)
+
+    def tambah(self, jenis: str, jumlah: int | None = None):
+        if jenis not in self._batas:
+            return
+        sisa = self._batas[jenis] - self.total(jenis)
+        if sisa <= 0:
+            return
+        jml_awal = _INFO_BAGIAN[jenis][1] if jumlah is None else int(jumlah)
+        jml = max(1, min(sisa, jml_awal))
+        self._bagian.append({"jenis": jenis, "jumlah": jml})
+        self._bangun_baris()
+        if not self._isi_ulang:
+            self.berubah.emit()
+
+    def pindah(self, idx: int, delta: int):
+        tujuan = idx + delta
+        if not (0 <= idx < len(self._bagian) and 0 <= tujuan < len(self._bagian)):
+            return
+        self._bagian[idx], self._bagian[tujuan] = self._bagian[tujuan], self._bagian[idx]
+        self._bangun_baris()
+        if not self._isi_ulang:
+            self.berubah.emit()
+
+    def hapus(self, idx: int):
+        if len(self._bagian) <= 1 or not (0 <= idx < len(self._bagian)):
+            return
+        self._bagian.pop(idx)
+        self._bangun_baris()
+        if not self._isi_ulang:
+            self.berubah.emit()
+
+    def atur_jumlah(self, idx: int, nilai: int):
+        if not (0 <= idx < len(self._bagian)):
+            return
+        j = self._bagian[idx]["jenis"]
+        lain = self.total(j) - int(self._bagian[idx]["jumlah"])
+        sisa_maks = max(1, self._batas[j] - lain)
+        baru = max(1, min(sisa_maks, int(nilai)))
+        self._bagian[idx]["jumlah"] = baru
+        self._segarkan_meta()
+        if not self._isi_ulang:
+            self.berubah.emit()
+
+    def _bangun_baris(self):
+        from PySide6.QtWidgets import QAbstractSpinBox, QSpinBox
+
+        while self._lay_baris.count():
+            it = self._lay_baris.takeAt(0)
+            if it and it.widget():
+                w = it.widget()
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        self.baris_widget = []
+        n_total = len(self._bagian)
+        for idx, b in enumerate(self._bagian):
+            j = b["jenis"]
+            judul_j = _INFO_BAGIAN[j][0]
+            f = QFrame()
+            f.setObjectName("barisBagian")
+            h = QHBoxLayout(f)
+            h.setContentsMargins(10, 8, 10, 8)
+            h.setSpacing(6)
+
+            l_hrf = QLabel(chr(65 + idx))
+            l_hrf.setObjectName("lencanaHuruf")
+            h.addWidget(l_hrf)
+
+            info_v = QVBoxLayout()
+            info_v.setContentsMargins(2, 0, 0, 0)
+            info_v.setSpacing(1)
+            l_jdl = label(f"<b>{judul_j}</b>", wrap=False)
+            l_rtg = label("", "kecil", wrap=False)
+            info_v.addWidget(l_jdl)
+            info_v.addWidget(l_rtg)
+            h.addLayout(info_v, 1)
+
+            sp = QSpinBox()
+            sp.setObjectName("angkaMini")
+            sp.setButtonSymbols(QAbstractSpinBox.NoButtons)
+            sp.setAlignment(Qt.AlignCenter)
+            lain = self.total(j) - int(b["jumlah"])
+            sisa_maks = max(1, self._batas[j] - lain)
+            sp.setRange(1, sisa_maks)
+            sp.setValue(int(b["jumlah"]))
+            sp.valueChanged.connect(lambda val, ii=idx: self.atur_jumlah(ii, val))
+
+            b_min = tombol("−", lambda _=False, s=sp: s.stepDown(), "langkahMini")
+            b_plus = tombol("+", lambda _=False, s=sp: s.stepUp(), "langkahMini")
+            b_naik = tombol("↑", lambda _=False, ii=idx: self.pindah(ii, -1), "urutMini")
+            b_naik.setToolTip("Pindah ke atas")
+            b_naik.setEnabled(idx > 0)
+            b_turun = tombol("↓", lambda _=False, ii=idx: self.pindah(ii, 1), "urutMini")
+            b_turun.setToolTip("Pindah ke bawah")
+            b_turun.setEnabled(idx < n_total - 1)
+            b_hapus = tombol("×", lambda _=False, ii=idx: self.hapus(ii), "hapusMini")
+            b_hapus.setToolTip("Hapus bagian")
+            b_hapus.setEnabled(n_total > 1)
+
+            for btn in (b_min, sp, b_plus, b_naik, b_turun, b_hapus):
+                h.addWidget(btn)
+
+            self._lay_baris.addWidget(f)
+            self.baris_widget.append({
+                "frame": f, "jenis": j, "huruf": l_hrf, "judul": l_jdl, "rentang": l_rtg,
+                "kurang": b_min, "spin": sp, "tambah": b_plus,
+                "naik": b_naik, "turun": b_turun, "hapus": b_hapus,
+            })
+        self._segarkan_meta()
+
+    def _segarkan_meta(self):
+        no = 1
+        for idx, (b, rw) in enumerate(zip(self._bagian, self.baris_widget)):
+            j = b["jenis"]
+            jml = int(b["jumlah"])
+            awal, akhir = no, no + jml - 1
+            no += jml
+            rw["huruf"].setText(chr(65 + idx))
+            rw["rentang"].setText(f"{self._awalan_nomor}{awal}" if awal == akhir else f"{self._awalan_nomor}{awal}–{akhir}")
+            lain = self.total(j) - jml
+            sisa_maks = max(1, self._batas[j] - lain)
+            sp = rw["spin"]
+            sp.blockSignals(True)
+            sp.setRange(1, sisa_maks)
+            if sp.value() != jml:
+                sp.setValue(jml)
+            sp.blockSignals(False)
+            rw["kurang"].setEnabled(jml > 1)
+            rw["tambah"].setEnabled(jml < sisa_maks)
+        for j, b in self.tombol_tambah.items():
+            sisa = self._batas[j] - self.total(j)
+            b.setEnabled(sisa > 0)
+            b.setToolTip(f"Maksimal {self._batas[j]} soal {_INFO_BAGIAN[j][0].lower()}" if sisa <= 0 else "")
 
 
 class NavKasus(QFrame):

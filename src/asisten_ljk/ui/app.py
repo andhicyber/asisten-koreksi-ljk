@@ -197,17 +197,12 @@ class Jendela(QMainWindow):
         self.tentang = HalTentang(ctx)
         self.tumpuk.addWidget(self.tentang)
         self.halaman["tentang"] = self.tentang
-        self.status_ai = QLabel("")
-        self.status_ai.setObjectName("subApp")
-        self.status_ai.setWordWrap(True)
-        self.status_ai.setContentsMargins(8, 0, 8, 8)
-        sv.addWidget(self.status_ai)
         garis = QFrame()
         garis.setFixedHeight(1)
         garis.setStyleSheet("background:#24335F; margin: 0 8px;")
         sv.addWidget(garis)
         sv.addSpacing(6)
-        versi = ".".join(__version__.split(".")[:2])
+        versi = __version__
         self.kaki = QPushButton()
         self.kaki.setObjectName("kakiSisi")
         self.kaki.setCheckable(True)
@@ -259,8 +254,6 @@ class Jendela(QMainWindow):
     def _perbarui(self):
         i = self.ctx.peng.identitas
         self.sub_app.setText(f"Kelas {i.get('kelas') or '-'} · {i.get('semester', '')} TP {i.get('tahun_pelajaran') or '-'}")
-        p = self.ctx.peng.ai.get("penyedia", "none")
-        self.status_ai.setText(f"AI tulisan tangan: {PENYEDIA.get(p, PENYEDIA['none'])['nama']}")
         self._perbarui_lencana()
 
     def _perbarui_lencana(self):

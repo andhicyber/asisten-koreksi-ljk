@@ -163,10 +163,9 @@ class Ujian:
 
         Hasil: (versi, path PDF, versi_baru?)
         """
-        from .lembar import buat_lembar
+        from .lembar import buat_lembar, normalisasi_susunan
 
-        susunan = {"pg": int(susunan["pg"]), "isian": int(susunan["isian"]),
-                   "uraian": int(susunan["uraian"]), "opsi": susunan.get("opsi", "ABCD")}
+        susunan = normalisasi_susunan(susunan)
         akhir = self.versi_terakhir()
         if akhir is not None and self.susunan(akhir) == susunan:
             versi, baru = akhir, False

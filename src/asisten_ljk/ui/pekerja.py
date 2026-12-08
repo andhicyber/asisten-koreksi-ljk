@@ -101,6 +101,32 @@ class PekerjaCekVersi(QThread):
         self.selesai.emit(cek_rilis_terbaru())
 
 
+class PekerjaUnduhPatch(QThread):
+    kemajuan = Signal(int, str)
+    selesai = Signal(object)
+    gagal = Signal(str)
+
+    def __init__(self, url: str, sha256: str = ""):
+        super().__init__()
+        self.url = url
+        self.sha256 = sha256
+
+    def run(self):
+        import tempfile
+
+        from ..pembaruan import siapkan_patch_zip, unduh_berkas_patch
+
+        tmp_zip = Path(tempfile.gettempdir()) / f"aljk_patch_{id(self)}.zip"
+        try:
+            unduh_berkas_patch(self.url, tmp_zip, lambda p, t: self.kemajuan.emit(p, t))
+            patch = siapkan_patch_zip(tmp_zip, sha256_diharapkan=self.sha256)
+            self.selesai.emit(patch)
+        except Exception as e:  # noqa: BLE001
+            self.gagal.emit(str(e))
+        finally:
+            tmp_zip.unlink(missing_ok=True)
+
+
 class PekerjaAnalisisSoal(QThread):
     selesai = Signal(object)
     gagal = Signal(str)

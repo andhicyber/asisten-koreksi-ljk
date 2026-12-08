@@ -32,8 +32,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
   <template data-k="for" list="{{ nav }}" as="n" hint-placeholder-count="8">
     <button onClick="{{ n.go }}" aria-expanded="{{ n.expanded }}" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px 10px {{ n.pl }}px; font-size: {{ n.fs }}px; font-weight: 500; min-height: {{ n.mh }}px; background: {{ n.bg }}; color: {{ n.fg }}"><span style="display: flex; align-items: center; gap: 8px"><template data-k="if" value="{{ n.isChild }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 99px; background: currentColor; opacity: .6"></span></template>{{ n.label }}</span><span style="display: flex; align-items: center; gap: 6px"><template data-k="if" value="{{ n.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 700; background: #F59E0B; color: #1F1300; border-radius: 99px; padding: 2px 8px">{{ n.badge }}</span></template><template data-k="if" value="{{ n.isGroup }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="transform: rotate({{ n.rot }}deg); transition: transform .15s"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></template></span></button>
   </template>
-  <div style="margin-top: auto; padding: 18px 8px 0; font-size: 12px; line-height: 1.5; color: #A9B4CC">AI tulisan tangan: {{ aiNow }}</div>
-  <button onClick="{{ go.tentang }}" style="margin-top: 12px; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0</span>oleh Andhi, Nurul, Fitri · Tentang</button>
+  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.1</span>oleh Andhi, Nurul, Fitri · Tentang</button>
 </nav>
 
 <main style="flex: 999 1 560px; min-width: 0; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
@@ -372,7 +371,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; align-items: center; gap: 14px">
         <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7" fill="#3B82F6"></rect><circle cx="11" cy="12" r="3" fill="#fff"></circle><circle cx="21" cy="12" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="11" cy="21" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="21" cy="21" r="3" fill="#fff"></circle></svg>
-        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.0 · Aplikasi gratis untuk guru SD</div></div>
+        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.1 · Aplikasi gratis untuk guru SD</div></div>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px">
         <div style="background: #F4F6FA; border-radius: 10px; padding: 14px 16px"><div style="font-size: 12px; font-weight: 700; color: #4B5565; letter-spacing: .04em">DIBUAT OLEH</div><ul style="margin: 8px 0 0; padding-left: 18px; font-size: 15px; line-height: 1.8"><li>Andhi</li><li>Nurul</li><li>Fitri</li></ul></div>
@@ -380,7 +379,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
       </div>
       <div style="border-left: 3px solid #F59E0B; background: #FFFBEB; padding: 12px 14px; font-size: 14px; line-height: 1.6; border-radius: 0 8px 8px 0">Syarat tambahan: nama pembuat (Andhi, Nurul, Fitri) di layar ini dan di berkas LICENSE serta AUTHORS wajib dipertahankan pada setiap salinan atau versi yang diubah. Versi yang diubah boleh menambahkan nama pengubah, tetapi tidak boleh menghapus atau mengganti nama pembuat asli.</div>
       <div style="font-size: 13px; color: #4B5565; line-height: 1.6">Berkas di folder program: <b>LICENSE</b> (teks GPL-3.0 dan syarat tambahan), <b>AUTHORS</b> (daftar pembuat). Semua data diproses di komputer ini; aplikasi tidak mengirim data ke internet.</div>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><button onClick="{{ about.bukaLisensi }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">Buka berkas lisensi</button><button onClick="{{ about.cekVersi }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">Cek versi baru</button><template data-k="if" value="{{ about.adaMsg }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #166534">{{ about.msg }}</span></template></div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center"><button onClick="{{ about.bukaLisensi }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">Buka berkas lisensi</button><button onClick="{{ about.cekVersi }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">Cek versi baru</button><button onClick="{{ about.pasangPatch }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">Pasang patch (.zip)</button><template data-k="if" value="{{ about.adaMsg }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #166534">{{ about.msg }}</span></template></div>
     </div>
     </template>
     <template data-k="if" value="{{ about.inst }}" hint-placeholder-val="{{ false }}">
@@ -513,10 +512,15 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
       <p style="margin: 0; font-size: 12px; color: #56627A">Bobot terisi otomatis agar total 100. Guru boleh mengubahnya; bila total bukan 100, nilai akhir tetap dihitung dari jumlah skor.</p>
     </section>
 
+    <template data-k="for" list="{{ kk.seksi }}" as="sk" hint-placeholder-count="3">
     <section style="background: #fff; border: 1px solid #E1E6EF; border-radius: 10px">
-      <div style="padding: 16px 18px; border-bottom: 1px solid #E1E6EF; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px">A. Pilihan ganda</h2><span style="font-size: 13px; color: #56627A">Klik huruf yang benar. Bila ada dua jawaban benar, klik keduanya.</span></div>
+      <div style="padding: 16px 18px; border-bottom: 1px solid #E1E6EF; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap">
+        <h2 style="margin: 0; font-size: 16px">{{ sk.judul }} <span style="font-size: 13px; font-weight: 500; color: #56627A">· {{ sk.rentang }}</span></h2>
+        <span style="font-size: 13px; color: #56627A">{{ sk.ket }}</span>
+      </div>
+      <template data-k="if" value="{{ sk.isPg }}" hint-placeholder-val="{{ true }}">
       <div style="padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 24px">
-        <template data-k="for" list="{{ kk.pg }}" as="q" hint-placeholder-count="15">
+        <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="15">
           <div style="display: flex; align-items: center; gap: 6px">
             <span style="width: 26px; font-size: 14px; font-weight: 600; color: #4B5565">{{ q.no }}</span>
             <template data-k="for" list="{{ q.opts }}" as="o" hint-placeholder-count="4">
@@ -525,27 +529,21 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
           </div>
         </template>
       </div>
-    </section>
-
-    <template data-k="if" value="{{ kk.adaIsian }}" hint-placeholder-val="{{ true }}">
-    <section style="background: #fff; border: 1px solid #E1E6EF; border-radius: 10px">
-      <div style="padding: 16px 18px; border-bottom: 1px solid #E1E6EF; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px">B. Isian</h2><span style="font-size: 13px; color: #56627A">Jawaban lain yang juga benar dipisah dengan tanda / (contoh: 8 / delapan)</span></div>
+      </template>
+      <template data-k="if" value="{{ sk.isIsian }}" hint-placeholder-val="{{ false }}">
       <div style="padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 24px">
-        <template data-k="for" list="{{ kk.isian }}" as="q" hint-placeholder-count="10">
+        <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="10">
           <label style="display: flex; align-items: center; gap: 8px"><span style="width: 26px; font-size: 14px; font-weight: 600; color: #4B5565">{{ q.no }}</span><input value="{{ q.val }}" onChange="{{ q.ubah }}" placeholder="Ketik jawaban" style="font: inherit; font-size: 14px; color: #141A26; padding: 9px 10px; border: 1px solid #CBD2DC; border-radius: 8px; box-sizing: border-box; flex: 1; min-height: 40px"></label>
         </template>
       </div>
-    </section>
-    </template>
-
-    <template data-k="if" value="{{ kk.adaUraian }}" hint-placeholder-val="{{ true }}">
-    <section style="background: #fff; border: 1px solid #E1E6EF; border-radius: 10px">
-      <div style="padding: 16px 18px; border-bottom: 1px solid #E1E6EF; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-size: 16px">C. Uraian</h2><span style="font-size: 13px; color: #56627A">Pedoman untuk guru; skor 0/1/2 diberi guru lewat tanda di lembar</span></div>
+      </template>
+      <template data-k="if" value="{{ sk.isUraian }}" hint-placeholder-val="{{ false }}">
       <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
-        <template data-k="for" list="{{ kk.uraian }}" as="q" hint-placeholder-count="5">
+        <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="5">
           <label style="display: flex; align-items: flex-start; gap: 8px"><span style="width: 26px; padding-top: 10px; font-size: 14px; font-weight: 600; color: #4B5565">{{ q.no }}</span><textarea onChange="{{ q.ubah }}" rows="2" placeholder="Contoh: skor 2 bila menyebut 2 contoh benar, skor 1 bila 1 contoh" style="font: inherit; font-size: 14px; color: #141A26; padding: 9px 10px; border: 1px solid #CBD2DC; border-radius: 8px; box-sizing: border-box; flex: 1; resize: vertical">{{ q.val }}</textarea></label>
         </template>
       </div>
+      </template>
     </section>
     </template>
   </div>
@@ -635,34 +633,45 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; overflow: hidden">
       <div style="padding: 16px 20px; border-bottom: 1px solid #E3E8EF"><h2 style="margin: 0; font-size: 16px">Hasil analisis naskah soal</h2></div>
       <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
-        <div style="font-size: 12px; color: #56627A">Dibaca: 4 halaman gambar (Bahasa Sunda · Kelas III)</div>
+        <div style="font-size: 12px; color: #56627A">Dibaca: 4 halaman gambar · OCR lokal ({{ us.mapel }} · Kelas {{ idKelas }})</div>
         <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 14px">
           <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Nama mapel<input value="{{ us.mapel }}" onInput="{{ us.setMapel }}" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px; min-height: 40px; box-sizing: border-box"></label>
           <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Kelas<div style="font-size: 14px; color: #141A26; padding: 10px; background: #F4F6FA; border-radius: 8px; min-height: 20px">{{ idKelas }}</div></div>
         </div>
-        <div style="font-size: 13px; color: #4B5565">Susunan soal (bisa langsung disesuaikan bila jumlah berbeda dengan naskah)</div>
-        <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
-          <template data-k="for" list="{{ us.counts }}" as="c" hint-placeholder-count="3">
-            <div style="display: flex; flex-direction: column; gap: 4px">
-              <div style="font-size: 13px; font-weight: 600">{{ c.label }}</div>
-              <div style="display: flex; align-items: center; gap: 6px">
-                <button onClick="{{ c.dec }}" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">−</button>
-                <div style="width: 48px; height: 38px; border: 1px solid #CBD2DC; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700">{{ c.val }}</div>
-                <button onClick="{{ c.inc }}" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">+</button>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap">
+          <div style="font-size: 13px; font-weight: 600; color: #33415C">Urutan bagian soal (mengikuti naskah; bisa ditambah atau diubah urutannya)</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <template data-k="for" list="{{ us.addBtns }}" as="ab" hint-placeholder-count="3">
+              <button onClick="{{ ab.add }}" style="border: 1px dashed #93A4C1; background: #F8FAFC; color: #1D4ED8; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600">{{ ab.label }}</button>
+            </template>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <template data-k="for" list="{{ us.rows }}" as="c" hint-placeholder-count="4">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #E3E8EF; border-radius: 10px; background: #FAFBFE; flex-wrap: wrap">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 170px">
+                <span style="width: 26px; height: 26px; border-radius: 7px; background: #E8EEFC; color: #1D4ED8; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none">{{ c.huruf }}</span>
+                <div><div style="font-size: 14px; font-weight: 600; color: #141A26">{{ c.label }}</div><div style="font-size: 12px; color: #56627A">{{ c.range }}</div></div>
               </div>
-              <div style="font-size: 12px; color: #56627A">{{ c.range }}</div>
+              <div style="display: flex; align-items: center; gap: 6px">
+                <button onClick="{{ c.dec }}" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">−</button>
+                <div style="width: 46px; height: 36px; border: 1px solid #CBD2DC; border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700">{{ c.val }}</div>
+                <button onClick="{{ c.inc }}" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">+</button>
+                <button onClick="{{ c.up }}" title="Pindah ke atas" style="width: 32px; height: 36px; border-radius: 8px; border: 1px solid #E2E7F0; background: #fff; color: #4B5565; font-size: 13px; font-weight: 700; opacity: {{ c.upOp }}">↑</button>
+                <button onClick="{{ c.dn }}" title="Pindah ke bawah" style="width: 32px; height: 36px; border-radius: 8px; border: 1px solid #E2E7F0; background: #fff; color: #4B5565; font-size: 13px; font-weight: 700; opacity: {{ c.dnOp }}">↓</button>
+                <button onClick="{{ c.del }}" title="Hapus bagian" style="width: 32px; height: 36px; border-radius: 8px; border: 1px solid #F3D4D4; background: #fff; color: #B91C1C; font-size: 14px; font-weight: 700">×</button>
+              </div>
             </div>
           </template>
-          <div style="display: flex; flex-direction: column; gap: 4px">
-            <div style="font-size: 13px; font-weight: 600">Pilihan PG</div>
-            <div style="display: flex; gap: 6px">
-              <template data-k="for" list="{{ us.opsi }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.pick }}" style="border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; min-height: 38px; background: {{ o.bg }}; color: {{ o.fg }}; border: 1px solid {{ o.border }}">{{ o.label }}</button></template>
-            </div>
-            <div style="font-size: 12px; color: #56627A">Opsi huruf</div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <div style="font-size: 13px; font-weight: 600; color: #33415C">Pilihan PG <span style="font-weight: 400; color: #56627A">(opsi huruf)</span></div>
+          <div style="display: flex; gap: 6px">
+            <template data-k="for" list="{{ us.opsi }}" as="o" hint-placeholder-count="2"><button onClick="{{ o.pick }}" style="border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; min-height: 38px; background: {{ o.bg }}; color: {{ o.fg }}; border: 1px solid {{ o.border }}">{{ o.label }}</button></template>
           </div>
         </div>
         <div style="background: #F4F6FA; border-radius: 8px; padding: 10px 12px; font-size: 14px">{{ us.summary }}</div>
-        <div style="font-size: 13px; color: #4B5565">Pratinjau kunci jawaban (bisa diubah lagi di menu Kunci jawaban)</div>
+        <div style="font-size: 13px; color: #4B5565">Pratinjau kunci jawaban (urut sesuai bagian di atas; bisa diubah lagi di menu Kunci jawaban)</div>
         <div style="max-height: 220px; overflow: auto; border: 1px solid #EEF1F5; border-radius: 8px">
           <table><thead><tr style="background: #F7F9FC"><th style="width: 60px">NO.</th><th style="width: 90px">JENIS</th><th>USULAN KUNCI / PEDOMAN</th></tr></thead><tbody>
             <template data-k="for" list="{{ us.kunciPreview }}" as="kp" hint-placeholder-count="8"><tr><td>{{ kp.no }}</td><td>{{ kp.jenis }}</td><td>{{ kp.isi }}</td></tr></template>
@@ -675,10 +684,10 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
 
     <template data-k="if" value="{{ us.saved }}" hint-placeholder-val="{{ false }}">
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
-      <div style="background: #E7F6EC; color: #166534; padding: 12px 14px; border-radius: 10px; font-size: 14px">Lembar jawab <b>{{ us.mapel }}</b> (v1, <code>LJK_BahasaSunda_v1.pdf</code>) dan kunci jawabannya berhasil dibuat otomatis.</div>
+      <div style="background: #E7F6EC; color: #166534; padding: 12px 14px; border-radius: 10px; font-size: 14px">Lembar jawab <b>{{ us.mapel }}</b> (v1, <code>{{ us.pdfName }}</code>) dan kunci jawabannya berhasil dibuat otomatis sesuai urutan naskah.</div>
       <div style="display: flex; gap: 10px; flex-wrap: wrap">
-        <button onClick="{{ go.lembar }}" style="border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Ubah di Buat lembar jawab</button>
-        <button onClick="{{ go.kunci }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Periksa di Kunci jawaban</button>
+        <button onClick="{{ us.keLembar }}" style="border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Ubah di Buat lembar jawab</button>
+        <button onClick="{{ us.keKunci }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Periksa di Kunci jawaban</button>
         <button style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Buka PDF lembar jawab</button>
       </div>
     </div>
@@ -710,21 +719,38 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
         </template>
         <template data-k="if" value="{{ lb.isNew }}" hint-placeholder-val="{{ false }}">
           <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
-            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Nama mapel<input value="Pancasila" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Nama mapel<input value="{{ lb.newNama }}" onInput="{{ lb.setNewNama }}" placeholder="contoh: Pancasila" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px"></label>
             <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Kelas<div style="font-size: 14px; color: #141A26; padding: 10px; background: #F4F6FA; border-radius: 8px; min-height: 20px">{{ lb.kelasTeks }}</div><span style="font-size: 12px">Dari menu Identitas</span></div>
           </div>
         </template>
-        <template data-k="for" list="{{ lb.rows }}" as="r" hint-placeholder-count="3">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
-            <div><div style="font-size: 14px; font-weight: 600">{{ r.label }}</div><div style="font-size: 12px; color: #4B5565">{{ r.range }}</div></div>
-            <div style="display: flex; align-items: center; gap: 8px">
-              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.dec }}" aria-label="Kurangi {{ r.label }}" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #CBD2DC; background: #fff; font-size: 18px; font-weight: 600">−</button></template>
-              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><input type="number" min="{{ r.min }}" max="{{ r.max }}" value="{{ r.val }}" onChange="{{ r.type }}" aria-label="Jumlah {{ r.label }}" style="width: 64px; height: 44px; box-sizing: border-box; text-align: center; font: inherit; font-size: 18px; font-weight: 700; color: #141A26; border: 1px solid #CBD2DC; border-radius: 10px"></template>
-              
-              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.inc }}" aria-label="Tambah {{ r.label }}" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #CBD2DC; background: #fff; font-size: 18px; font-weight: 600">+</button></template>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+          <div style="font-size: 13px; font-weight: 600; color: #33415C">Urutan bagian soal (sesuai naskah)</div>
+          <span style="font-size: 12px; color: #56627A">Pakai ↑ ↓ untuk ubah urutan</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+        <template data-k="for" list="{{ lb.rows }}" as="r" hint-placeholder-count="4">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #E3E8EF; border-radius: 10px; background: #FAFBFE">
+            <div style="display: flex; align-items: center; gap: 9px; min-width: 0">
+              <span style="width: 24px; height: 24px; border-radius: 6px; background: #E8EEFC; color: #1D4ED8; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none">{{ r.huruf }}</span>
+              <div style="min-width: 0"><div style="font-size: 14px; font-weight: 600">{{ r.label }}</div><div style="font-size: 12px; color: #4B5565">{{ r.range }}</div></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 5px; flex: none">
+              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.dec }}" aria-label="Kurangi {{ r.label }}" style="width: 34px; height: 36px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">−</button></template>
+              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><input type="number" min="{{ r.min }}" max="{{ r.max }}" value="{{ r.val }}" onChange="{{ r.type }}" aria-label="Jumlah {{ r.label }}" style="width: 50px; height: 36px; box-sizing: border-box; text-align: center; font: inherit; font-size: 15px; font-weight: 700; color: #141A26; border: 1px solid #CBD2DC; border-radius: 8px"></template>
+              <template data-k="if" value="{{ lb.editable }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.inc }}" aria-label="Tambah {{ r.label }}" style="width: 34px; height: 36px; border-radius: 8px; border: 1px solid #CBD2DC; background: #fff; font-size: 16px; font-weight: 600">+</button></template>
+              <button onClick="{{ r.up }}" title="Pindah ke atas" style="width: 28px; height: 36px; border-radius: 8px; border: 1px solid #E2E7F0; background: #fff; color: #4B5565; font-size: 12px; font-weight: 700; opacity: {{ r.upOp }}">↑</button>
+              <button onClick="{{ r.dn }}" title="Pindah ke bawah" style="width: 28px; height: 36px; border-radius: 8px; border: 1px solid #E2E7F0; background: #fff; color: #4B5565; font-size: 12px; font-weight: 700; opacity: {{ r.dnOp }}">↓</button>
+              <button onClick="{{ r.del }}" title="Hapus bagian" style="width: 28px; height: 36px; border-radius: 8px; border: 1px solid #F3D4D4; background: #fff; color: #B91C1C; font-size: 13px; font-weight: 700">×</button>
             </div>
           </div>
         </template>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+          <span style="font-size: 12px; color: #56627A">Tambah bagian:</span>
+          <template data-k="for" list="{{ lb.addBtns }}" as="ab" hint-placeholder-count="3">
+            <button onClick="{{ ab.add }}" style="border: 1px dashed #93A4C1; background: #F8FAFC; color: #1D4ED8; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600">{{ ab.label }}</button>
+          </template>
+        </div>
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
           <div style="font-size: 14px; font-weight: 600">Pilihan PG</div>
           <div style="display: flex; gap: 8px">
@@ -770,21 +796,31 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
               </div>
             </div>
           </div>
-          <div style="font-size: 7px; font-weight: 700; margin-top: 4px">A. PILIHAN GANDA</div>
-          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 6px">
-            <template data-k="for" list="{{ lb.pg }}" as="q" hint-placeholder-count="15">
-              <div style="display: flex; align-items: center; gap: 2px; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right">{{ q.no }}</span><template data-k="for" list="{{ lb.letters }}" as="l" hint-placeholder-count="4"><span style="width: 8px; height: 8px; border-radius: 1px; border: 0.7px solid #64748B; font-size: 5px; line-height: 8px; text-align: center">{{ l }}</span></template></div>
-            </template>
-          </div>
-          <template data-k="if" value="{{ lb.isianP1 }}" hint-placeholder-val="{{ true }}">
-          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0">
-          <div style="font-size: 7px; font-weight: 700; margin-top: 4px">B. ISIAN</div>
-          <div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; align-content: start">
-            <template data-k="for" list="{{ lb.isian }}" as="q" hint-placeholder-count="10">
-              <div style="display: flex; gap: 3px; align-items: flex-start; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right; padding-top: 2px">{{ q.no }}</span><span style="flex: 1; box-sizing: content-box; height: {{ lb.isianH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11px, #AEB8C6 11px, #AEB8C6 11.5px)"></span></div>
-            </template>
-          </div>
-          </div>
+          <template data-k="for" list="{{ lb.p1Seksi }}" as="sk" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <div style="font-size: 7px; font-weight: 700; margin-top: 2px">{{ sk.judul }}</div>
+              <template data-k="if" value="{{ sk.isPg }}" hint-placeholder-val="{{ true }}">
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 6px">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="15">
+                    <div style="display: flex; align-items: center; gap: 2px; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right">{{ q.no }}</span><template data-k="for" list="{{ lb.letters }}" as="l" hint-placeholder-count="4"><span style="width: 8px; height: 8px; border-radius: 1px; border: 0.7px solid #64748B; font-size: 5px; line-height: 8px; text-align: center">{{ l }}</span></template></div>
+                  </template>
+                </div>
+              </template>
+              <template data-k="if" value="{{ sk.isIsian }}" hint-placeholder-val="{{ false }}">
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; align-content: start">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="5">
+                    <div style="display: flex; gap: 3px; align-items: flex-start; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right; padding-top: 2px">{{ q.no }}</span><span style="flex: 1; box-sizing: content-box; height: {{ sk.itemH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 10px, #AEB8C6 10px, #AEB8C6 10.5px)"></span></div>
+                  </template>
+                </div>
+              </template>
+              <template data-k="if" value="{{ sk.isUraian }}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="3">
+                    <div style="display: flex; gap: 3px; font-size: 6px; color: #334155; align-items: flex-start"><span style="width: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-top: 2px"><span>{{ q.no }}</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">1</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">2</span></span><span style="flex: 1; box-sizing: content-box; height: {{ sk.itemH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 10px, #AEB8C6 10px, #AEB8C6 10.5px)"></span></div>
+                  </template>
+                </div>
+              </template>
+            </div>
           </template>
           <div style="margin-top: auto; text-align: center; font-size: 6px; color: #64748B">Halaman 1 dari {{ lb.hal }}</div>
         </div>
@@ -816,21 +852,29 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
               </div>
             </div>
           </div>
-          <template data-k="if" value="{{ lb.isianP2 }}" hint-placeholder-val="{{ false }}">
-          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0">
-          <div style="font-size: 7px; font-weight: 700; margin-top: 4px">B. ISIAN</div>
-          <div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; align-content: start">
-            <template data-k="for" list="{{ lb.isian }}" as="q" hint-placeholder-count="10">
-              <div style="display: flex; gap: 3px; align-items: flex-start; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right; padding-top: 2px">{{ q.no }}</span><span style="flex: 1; box-sizing: content-box; height: {{ lb.isianH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11px, #AEB8C6 11px, #AEB8C6 11.5px)"></span></div>
-            </template>
-          </div>
-          </div>
-          </template>
-          <template data-k="if" value="{{ lb.adaUraian }}" hint-placeholder-val="{{ true }}">
-            <div style="display: flex; flex-direction: column; gap: 6px; flex: 1">
-              <div style="font-size: 7px; font-weight: 700; margin-top: 4px">{{ lb.hurufUraian }}. URAIAN</div>
-              <template data-k="for" list="{{ lb.uraian }}" as="q" hint-placeholder-count="5">
-                <div style="display: flex; gap: 3px; font-size: 6px; color: #334155; align-items: flex-start"><span style="width: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-top: 2px"><span>{{ q.no }}</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">1</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">2</span></span><span style="flex: 1; box-sizing: content-box; height: {{ lb.uraianH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11px, #AEB8C6 11px, #AEB8C6 11.5px)"></span></div>
+          <template data-k="for" list="{{ lb.p2Seksi }}" as="sk" hint-placeholder-count="2">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <div style="font-size: 7px; font-weight: 700; margin-top: 2px">{{ sk.judul }}</div>
+              <template data-k="if" value="{{ sk.isPg }}" hint-placeholder-val="{{ false }}">
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 6px">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="10">
+                    <div style="display: flex; align-items: center; gap: 2px; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right">{{ q.no }}</span><template data-k="for" list="{{ lb.letters }}" as="l" hint-placeholder-count="4"><span style="width: 8px; height: 8px; border-radius: 1px; border: 0.7px solid #64748B; font-size: 5px; line-height: 8px; text-align: center">{{ l }}</span></template></div>
+                  </template>
+                </div>
+              </template>
+              <template data-k="if" value="{{ sk.isIsian }}" hint-placeholder-val="{{ false }}">
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; align-content: start">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="10">
+                    <div style="display: flex; gap: 3px; align-items: flex-start; font-size: 6px; color: #334155"><span style="width: 10px; text-align: right; padding-top: 2px">{{ q.no }}</span><span style="flex: 1; box-sizing: content-box; height: {{ sk.itemH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11px, #AEB8C6 11px, #AEB8C6 11.5px)"></span></div>
+                  </template>
+                </div>
+              </template>
+              <template data-k="if" value="{{ sk.isUraian }}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; flex-direction: column; gap: 5px">
+                  <template data-k="for" list="{{ sk.items }}" as="q" hint-placeholder-count="5">
+                    <div style="display: flex; gap: 3px; font-size: 6px; color: #334155; align-items: flex-start"><span style="width: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding-top: 2px"><span>{{ q.no }}</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">1</span><span style="width: 8px; height: 8px; border: 0.7px solid #64748B; border-radius: 1px; font-size: 5px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: #64748B">2</span></span><span style="flex: 1; box-sizing: content-box; height: {{ sk.itemH }}px; border: 0.7px solid #94A3B8; background: repeating-linear-gradient(to bottom, transparent 0, transparent 11px, #AEB8C6 11px, #AEB8C6 11.5px)"></span></div>
+                  </template>
+                </div>
               </template>
             </div>
           </template>
@@ -921,7 +965,7 @@ class DCLogic {
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { screen: 'home', mode: 'manual', scope: 'all', run: 'form', progress: 0, qi: 0, qScores: {}, twin: null, val: null, valIdx: 0, mapel: 'SUNDA', jalur: 'semua', tab: 'rekap', lm: 'SUNDA', lay: {}, kMapel: 'SUNDA', lMsg: '', idSaved: false, idKelas: 'III A', idSekolah: 'SD Negeri Neglasari 01 Dramaga', idAsesmen: 'Asesmen Sumatif Akhir Semester', idTp: '2026/2027', siswa: ['ABIZARD FARAS RAUFA','AISYAH AYUDIA MIKAYLA','Anisa Rahayu','ARFAN WAFRI HERNAWAN','ARHAM FADILAH'], siswaMsg: '', kk: {}, kkMsg: '', usFiles: ['1.png', '2.png', '3.png', '4.png'], usAnalyzed: true, usSaved: false, usMapel: 'Bahasa Sunda', usCounts: [15, 10, 5], usOpsi: 'ABCD', aiProv: 'gemini', aiSaved: 'gemini', aiModel: 'gemini-3.5-flash-lite', aboutMsg: '' };
+    this.state = { screen: 'home', mode: 'manual', scope: 'all', run: 'form', progress: 0, qi: 0, qScores: {}, twin: null, val: null, valIdx: 0, mapel: 'SUNDA', jalur: 'semua', tab: 'rekap', lm: 'INDONESIA', lay: {}, kMapel: 'INDONESIA', lMsg: '', idSaved: false, idKelas: 'VI A', idSekolah: 'SD Negeri Cibitung 01', idAsesmen: 'Asesmen Sumatif Akhir Semester', idTp: '2026/2027', siswa: ['ABIZARD FARAS RAUFA','AISYAH AYUDIA MIKAYLA','Anisa Rahayu','ARFAN WAFRI HERNAWAN','ARHAM FADILAH'], siswaMsg: '', kk: {}, kkMsg: '', usFiles: ['Soal B. Indonesia.pdf'], usAnalyzed: true, usSaved: false, usMapel: 'B. Indonesia', usBagian: [{ jenis: 'isian', jumlah: 5 }, { jenis: 'pg', jumlah: 20 }, { jenis: 'isian', jumlah: 10 }, { jenis: 'uraian', jumlah: 5 }], usOpsi: 'ABCD', aiProv: 'gemini', aiSaved: 'gemini', aiModel: 'gemini-3.5-flash-lite', aboutMsg: '' };
   }
   componentWillUnmount() { clearInterval(this.timer); }
   renderVals() {
@@ -1191,7 +1235,7 @@ class Component extends DCLogic {
 
     const aTab = S.aboutTab || 'info', iStep = S.instStep || 1;
     const aboutTabs = [['info','Tentang'],['inst','Pratinjau installer']].map(([id, label]) => ({ label, pick: set({ aboutTab: id }), bg: aTab === id ? '#1D4ED8' : '#fff', fg: aTab === id ? '#fff' : '#141A26', border: aTab === id ? '#1D4ED8' : '#CBD2DC' }));
-    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.0) dari GitHub Releases.' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
+    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.0) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
     const tentangBg = S.screen === 'tentang' ? '#1B2A55' : 'transparent';
     const NAMES = ['Alya Putri','Bima Saputra','Cahya Ramadhan','Dafa Kurniawan','Elsa Fitriani','Fikri Maulana','Gilang Permana','Hana Salsabila','Intan Nuraini','Jaka Prasetyo'];
     const cekMap = { 3: 1, 7: 1, 11: 1, 19: 1 };
@@ -1220,48 +1264,111 @@ class Component extends DCLogic {
     const rekapFile = 'rekap_' + kode.toLowerCase() + sfx[S.jalur] + '.xlsx';
     const km = { nama: cur.nama, file: 'kunci_' + kode.toLowerCase() + '.json', pg: cur.pg, isian: cur.isian, uraian: cur.uraian, keys, catatan: cur.note };
 
-    const LCOUNT = { INDONESIA: [20, 10, 5], SBDP: [15, 10, 0], PANCASILA: [20, 10, 5] };
-    const layOf = (id) => this.state.lay[id] || { c: (LCOUNT[id] || [15, 10, 5]).slice(), opsi: 'ABCD' };
+    const JENIS_INFO = {
+      pg: { label: 'Pilihan ganda', judulPdf: 'PILIHAN GANDA', judulKunci: 'Pilihan ganda', ketKunci: 'Klik huruf yang benar. Bila ada dua jawaban benar, klik keduanya.', max: 50, defAdd: 5 },
+      isian: { label: 'Isian singkat', judulPdf: 'ISIAN', judulKunci: 'Isian', ketKunci: 'Jawaban lain yang juga benar dipisah dengan tanda / (contoh: 8 / delapan)', max: 20, defAdd: 5 },
+      uraian: { label: 'Uraian', judulPdf: 'URAIAN', judulKunci: 'Uraian', ketKunci: 'Pedoman untuk guru; skor 0/1/2 diberi guru lewat tanda di lembar', max: 10, defAdd: 5 }
+    };
+    const LBAGIAN = {
+      INDONESIA: [{ jenis: 'isian', jumlah: 5 }, { jenis: 'pg', jumlah: 20 }, { jenis: 'isian', jumlah: 10 }, { jenis: 'uraian', jumlah: 5 }],
+      SBDP: [{ jenis: 'pg', jumlah: 15 }, { jenis: 'isian', jumlah: 10 }],
+      PANCASILA: [{ jenis: 'pg', jumlah: 20 }, { jenis: 'isian', jumlah: 10 }, { jenis: 'uraian', jumlah: 5 }]
+    };
+    const defBagian = (id) => (LBAGIAN[id] || [{ jenis: 'pg', jumlah: 15 }, { jenis: 'isian', jumlah: 10 }, { jenis: 'uraian', jumlah: 5 }]).map(b => ({ jenis: b.jenis, jumlah: b.jumlah }));
+    const totJenis = (bag, j) => bag.reduce((s, b) => s + (b.jenis === j ? b.jumlah : 0), 0);
+    const bagCounts = (bag) => [totJenis(bag, 'pg'), totJenis(bag, 'isian'), totJenis(bag, 'uraian')];
+    const layOf = (id) => this.state.lay[id] || { bagian: defBagian(id), opsi: 'ABCD' };
     const putLay = (id, fn) => { const l = JSON.parse(JSON.stringify(layOf(id))); fn(l); this.setState({ lay: Object.assign({}, this.state.lay, { [id]: l }), lMsg: '' }); };
     const lNew = S.lm === 'BARU';
     const lid = lNew ? 'PANCASILA' : S.lm;
     const L0 = layOf(lid);
+    const lBag = L0.bagian;
     const lCur = MAPEL.find(m => m.id === S.lm);
-    const asli = lNew ? null : (LCOUNT[S.lm] || [15, 10, 5]);
-    const cnt = L0.c;
-    const berubah = !lNew && (cnt.join() !== asli.join() || L0.opsi !== 'ABCD');
-    const kodeL = lNew ? 'PANCASILA' : S.lm;
+    const asliBag = lNew ? null : defBagian(S.lm);
+    const cnt = bagCounts(lBag);
+    const berubah = !lNew && (JSON.stringify(lBag) !== JSON.stringify(asliBag) || L0.opsi !== 'ABCD');
     const kelasId = (S.idKelas || '').trim();
-    const kelasL = lNew ? 'K' + (kelasId.split(' ')[0] || 'X') : 'K3';
     const letters = L0.opsi.split('');
-    const step = (j, d, lo, hi) => () => putLay(lid, l => { l.c[j] = Math.max(lo, Math.min(hi, l.c[j] + d)); });
-    const typed = (j, lo, hi) => (e) => { const v = parseInt(e.target.value, 10); putLay(lid, l => { l.c[j] = isNaN(v) ? lo : Math.max(lo, Math.min(hi, v)); }); };
-    const tinggiP1 = Math.ceil(cnt[0] / 3) * 11 + Math.ceil(cnt[1] / 2) * 16 + 20;
-    const isianP1 = cnt[1] > 0 && tinggiP1 <= 250;
-    const hal = (cnt[2] > 0 || (cnt[1] > 0 && !isianP1)) ? 2 : 1;
-    const rng = (a, n) => n > 0 ? 'Nomor ' + a + '–' + (a + n - 1) : 'Tidak ada';
+
+    const mutateBag = (bag, fn) => {
+      const a = bag.map(b => ({ jenis: b.jenis, jumlah: b.jumlah }));
+      fn(a);
+      return a.filter(b => b.jumlah > 0);
+    };
+    const makeBagRows = (bag, onChange, prefixNo) => {
+      let curNo = 1;
+      return bag.map((b, idx) => {
+        const info = JENIS_INFO[b.jenis];
+        const lain = totJenis(bag, b.jenis) - b.jumlah;
+        const sisaMax = Math.max(1, info.max - lain);
+        const awal = curNo, akhir = curNo + b.jumlah - 1;
+        curNo += b.jumlah;
+        return {
+          huruf: String.fromCharCode(65 + idx),
+          label: info.label,
+          range: prefixNo + (awal === akhir ? awal : awal + '–' + akhir),
+          val: b.jumlah,
+          min: 1,
+          max: sisaMax,
+          upOp: idx === 0 ? 0.35 : 1,
+          dnOp: idx === bag.length - 1 ? 0.35 : 1,
+          dec: () => onChange(a => { a[idx].jumlah = Math.max(1, a[idx].jumlah - 1); }),
+          inc: () => onChange(a => { a[idx].jumlah = Math.min(sisaMax, a[idx].jumlah + 1); }),
+          type: (e) => { const v = parseInt(e.target.value, 10); onChange(a => { a[idx].jumlah = isNaN(v) ? 1 : Math.max(1, Math.min(sisaMax, v)); }); },
+          up: () => { if (idx > 0) onChange(a => { const t = a[idx - 1]; a[idx - 1] = a[idx]; a[idx] = t; }); },
+          dn: () => { if (idx < bag.length - 1) onChange(a => { const t = a[idx + 1]; a[idx + 1] = a[idx]; a[idx] = t; }); },
+          del: () => { if (bag.length > 1) onChange(a => { a.splice(idx, 1); }); }
+        };
+      });
+    };
+    const makeAddBtns = (bag, onChange) => [['pg', '+ PG'], ['isian', '+ Isian'], ['uraian', '+ Uraian']].map(([j, label]) => ({
+      label,
+      add: () => {
+        const info = JENIS_INFO[j];
+        const sisa = info.max - totJenis(bag, j);
+        if (sisa <= 0) return;
+        onChange(a => { a.push({ jenis: j, jumlah: Math.min(info.defAdd, sisa) }); });
+      }
+    }));
+
+    // Alirkan seksi pratinjau A4 persis mengikuti urutan lBag
+    const p1Seksi = [], p2Seksi = [];
+    let p1Used = 0, pNo = 1;
+    const isianCompact = totJenis(lBag, 'isian') > 10 || lBag.length >= 4;
+    lBag.forEach((b, idx) => {
+      const huruf = String.fromCharCode(65 + idx);
+      const info = JENIS_INFO[b.jenis];
+      const items = Array.from({ length: b.jumlah }, (_, k) => ({ no: pNo + k }));
+      pNo += b.jumlah;
+      const isPg = b.jenis === 'pg', isIsian = b.jenis === 'isian', isUraian = b.jenis === 'uraian';
+      const estH = isPg ? (Math.ceil(b.jumlah / 3) * 11 + 16) : (isIsian ? (Math.ceil(b.jumlah / 2) * (isianCompact ? 13 : 20) + 16) : (b.jumlah * 34 + 16));
+      const itemH = isIsian ? (isianCompact ? 11 : 19) : (isUraian ? Math.max(22, Math.min(46, Math.floor(210 / Math.max(1, b.jumlah)) - 6)) : 0);
+      const obj = { judul: huruf + '. ' + info.judulPdf, isPg, isIsian, isUraian, items, itemH };
+      if (!isUraian && (p1Seksi.length === 0 || p1Used + estH <= 248)) {
+        p1Seksi.push(obj);
+        p1Used += estH;
+      } else {
+        p2Seksi.push(obj);
+      }
+    });
+    const hal = p2Seksi.length > 0 ? 2 : 1;
+    const lbMut = (fn) => putLay(lid, l => { l.bagian = mutateBag(l.bagian, fn); });
+    const lNewNama = (S.lNewNama !== undefined ? S.lNewNama : 'Pancasila');
+    const lNewNamaEf = lNewNama.trim() || 'Mapel';
     const lb = {
       locked: !lNew, isNew: lNew, editable: true, nama: lNew ? 'baru' : lCur.nama,
-      judul: (lNew ? 'PANCASILA' : lCur.nama.toUpperCase()) + ' ' + (lNew ? (kelasId ? 'KELAS ' + kelasId.toUpperCase() : '') : 'KELAS III'),
-      kelasTeks: kelasId || 'Belum diisi', sekolah: S.idSekolah || '[Nama sekolah]', asesmen: S.idAsesmen || '[Nama asesmen]', tp: S.idTp || '[tahun]', mapelNama: lNew ? 'Pancasila' : lCur.nama,
+      newNama: lNewNama, setNewNama: (e) => this.setState({ lNewNama: e.target.value, lMsg: '' }),
+      judul: (lNew ? lNewNamaEf.toUpperCase() : lCur.nama.toUpperCase()) + ' ' + (lNew ? (kelasId ? 'KELAS ' + kelasId.toUpperCase() : '') : 'KELAS ' + (kelasId || 'VI').toUpperCase()),
+      kelasTeks: kelasId || 'Belum diisi', sekolah: S.idSekolah || '[Nama sekolah]', asesmen: S.idAsesmen || '[Nama asesmen]', tp: S.idTp || '[tahun]', mapelNama: lNew ? lNewNamaEf : lCur.nama,
       pills: MAPEL.map(m => Object.assign({ label: m.nama, pick: set({ lm: m.id, lMsg: '' }) }, pill(S.lm === m.id))).concat([Object.assign({ label: '+ Mapel baru', pick: set({ lm: 'BARU', lMsg: '' }) }, pill(lNew))]),
-      rows: [
-        { label: 'Pilihan ganda', range: rng(1, cnt[0]), val: cnt[0], min: 1, max: 50, type: typed(0, 1, 50), dec: step(0, -1, 1, 50), inc: step(0, 1, 1, 50) },
-        { label: 'Isian singkat', range: rng(cnt[0] + 1, cnt[1]), val: cnt[1], min: 0, max: 20, type: typed(1, 0, 20), dec: step(1, -1, 0, 20), inc: step(1, 1, 0, 20) },
-        { label: 'Uraian', range: rng(cnt[0] + cnt[1] + 1, cnt[2]), val: cnt[2], min: 0, max: 10, type: typed(2, 0, 10), dec: step(2, -1, 0, 10), inc: step(2, 1, 0, 10) }
-      ],
+      rows: makeBagRows(lBag, lbMut, 'Nomor '),
+      addBtns: makeAddBtns(lBag, lbMut),
       opsi: [['ABC', 'A–C'], ['ABCD', 'A–D']].map(([id, label]) => Object.assign({ label, pick: () => putLay(lid, l => { l.opsi = id; }) }, pill(L0.opsi === id))),
       qr: 'ALJK|F35JUP|' + (berubah ? '2' : '1') + '|1',
-      pdf: 'LJK_' + (lNew ? 'Pancasila' : lCur.nama).replace(/\s+/g, '') + '_v' + (berubah ? '2' : '1') + '.pdf', layout: 'layout_v' + (berubah ? '2' : '1') + '.json',
+      pdf: 'LJK_' + (lNew ? lNewNamaEf : lCur.nama).replace(/\s+/g, '') + '_v' + (berubah ? '2' : '1') + '.pdf', layout: 'layout_v' + (berubah ? '2' : '1') + '.json',
       puluhan: ['0','1','2','3','4'], satuan: ['0','1','2','3','4','5','6','7','8','9'], letters,
-      pg: Array.from({ length: cnt[0] }, (_, i) => ({ no: i + 1 })),
-      isian: Array.from({ length: cnt[1] }, (_, i) => ({ no: cnt[0] + i + 1 })),
-      uraian: Array.from({ length: cnt[2] }, (_, i) => ({ no: cnt[0] + cnt[1] + i + 1 })),
-      isianH: (() => { const L = 11.5, rows = Math.ceil(cnt[1] / 2) || 1; const avail = isianP1 ? 424 - 48 - 90 - 18 - Math.ceil(cnt[0] / 3) * 13 - 18 - 16 : 424 - 48 - 78 - 18 - 14 - (cnt[2] ? 0 : 0); const n = Math.max(1, Math.min(3, Math.floor((avail - (rows - 1) * 4) / rows / L))); return n * L - 0.5; })(),
-      uraianH: (() => { const L = 11.5, k = cnt[2] || 1; const n = Math.max(2, Math.floor((424 - 48 - 90 - 18 - 16 - (k - 1) * 6) / k / L)); return n * L - 0.5; })(),
-      adaUraian: cnt[2] > 0, isianP1: isianP1, isianP2: cnt[1] > 0 && !isianP1, adaHal2: hal === 2, hal: hal,
-      hurufUraian: cnt[1] > 0 ? 'C' : 'B',
-      unduh: set({ lMsg: lNew ? 'PDF dan layout dibuat bersamaan. Kunci jawaban untuk mapel ini masih kosong: isi di menu Kunci jawaban sebelum menilai.' : (berubah ? 'Versi baru (v2) dibuat: PDF, layout, dan QR baru. Periksa kembali kunci jawaban karena susunan soal berubah. Lembar versi lama tetap bisa dinilai.' : 'Susunan tidak berubah: PDF yang sama dengan yang pernah dicetak diunduh ulang.') }),
+      p1Seksi, p2Seksi, adaHal2: hal === 2, hal: hal,
+      unduh: set({ lMsg: lNew ? 'PDF dan layout dibuat bersamaan. Kunci jawaban untuk mapel ini masih kosong: isi di menu Kunci jawaban sebelum menilai.' : (berubah ? 'Versi baru (v2) dibuat: PDF, layout, dan QR baru sesuai urutan bagian terbaru. Periksa kembali kunci jawaban karena susunan soal berubah.' : 'Susunan tidak berubah: PDF yang sama dengan yang pernah dicetak diunduh ulang.') }),
       msgShow: !!S.lMsg, msg: S.lMsg
     };
     const sw = {
@@ -1274,46 +1381,61 @@ class Component extends DCLogic {
       ekspor: set({ siswaMsg: 'Format Excel diunduh: Format_Daftar_Siswa_' + ((S.idKelas || 'Kelas').replace(/\s+/g, '')) + '.xlsx (siap diisi lalu diimpor balik).' }),
       impor: set({ siswaMsg: 'Pilih file Excel/CSV berkolom No. Absen dan Nama.' })
     };
-    const usC = S.usCounts || [15, 10, 5];
+    const usBag = S.usBagian || defBagian('INDONESIA');
+    const usC = bagCounts(usBag);
     const usOp = S.usOpsi || 'ABCD';
-    const usStep = (j, d, hi) => () => { const a = usC.slice(); a[j] = Math.max(0, Math.min(hi, a[j] + d)); this.setState({ usCounts: a, usSaved: false }); };
-    const usRng = (a, n) => n > 0 ? 'No. ' + a + '–' + (a + n - 1) : 'Tidak ada';
-    const usKeySample = ['B','C','A','A','C','C','B','A','A','B','B','B','B','C','A'];
+    const usMut = (fn) => this.setState({ usBagian: mutateBag(usBag, fn), usSaved: false });
+    const usKeySample = ['C','B','D','A','A','D','C','A','D','B','D','C','A','C','A','C','B','B','B','B'];
+    const usIsSample = ['Kancil dan Burung Pipit', 'Persediaan saat musim hujan', 'Memakan biji tanpa izin', 'Menghargai milik orang lain', 'Sombong lalu bijaksana', 'eksplanasi', 'banjir', 'tetapi / namun', 'sehingga', 'kluster'];
     const usPreview = [];
-    for (let i = 0; i < Math.min(usC[0], 6); i++) usPreview.push({ no: i + 1, jenis: 'PG', isi: usKeySample[i] || 'A' });
-    if (usC[1] > 0) usPreview.push({ no: usC[0] + 1, jenis: 'Isian', isi: 'sabab / lantaran' });
-    if (usC[2] > 0) usPreview.push({ no: usC[0] + usC[1] + 1, jenis: 'Uraian', isi: 'Skor 2 bila kalimat Basa Sunda lengkap & sesuai gambar.' });
+    let uNo = 1, uPgI = 0, uIsI = 0;
+    usBag.forEach(b => {
+      const ambil = Math.min(b.jumlah, b.jenis === 'pg' ? 3 : (b.jenis === 'isian' ? 3 : 2));
+      for (let k = 0; k < ambil; k++) {
+        const no = uNo + k;
+        if (b.jenis === 'pg') { usPreview.push({ no, jenis: 'PG', isi: noAI ? '(belum terisi)' : (usKeySample[uPgI++] || 'A') }); }
+        else if (b.jenis === 'isian') { usPreview.push({ no, jenis: 'Isian', isi: noAI ? '(belum terisi)' : (usIsSample[uIsI++] || 'jawaban isian') }); }
+        else { usPreview.push({ no, jenis: 'Uraian', isi: noAI ? '(belum terisi)' : 'Skor 2 bila menjawab lengkap & tepat; Skor 1 bila sebagian.' }); }
+      }
+      uNo += b.jumlah;
+    });
+    const usMapelNama = S.usMapel || 'B. Indonesia';
     const us = {
       noAI,
       modeBg: noAI ? '#FFFBEB' : '#E8EEFC', modeBorder: noAI ? '#F59E0B' : '#1D4ED8', modeFg: noAI ? '#78350F' : '#1E3A8A',
-      modeText: noAI ? 'Mode Tanpa AI: aplikasi mendeteksi susunan soal otomatis dari file teks (.docx, .pdf, .txt) maupun hasil scan/CamScanner (OCR bawaan). Untuk membuat usulan kunci jawaban otomatis, aktifkan AI di Pengaturan AI.' : 'Mode AI aktif (' + aiSaved.label + ' · ' + curModel + '): susunan lembar jawab & usulan kunci PG, isian, dan uraian dibuat otomatis.',
+      modeText: noAI ? 'Mode Tanpa AI: aplikasi mendeteksi susunan soal otomatis dari file teks (.docx, .pdf, .txt) maupun hasil scan/CamScanner (OCR bawaan). Untuk membuat usulan kunci jawaban otomatis, aktifkan AI di Pengaturan AI.' : 'Mode AI aktif (' + aiSaved.label + ' · ' + curModel + '): analisis hibrida OCR lokal + AI menjaga urutan bagian naskah dan membuat usulan kunci otomatis.',
       files: S.usFiles || [], hasFiles: (S.usFiles || []).length > 0,
-      pilih: set({ usFiles: ['1.png', '2.png', '3.png', '4.png'], usAnalyzed: false, usSaved: false }),
+      pilih: set({ usFiles: ['Soal B. Indonesia.pdf'], usAnalyzed: false, usSaved: false }),
       kosong: set({ usFiles: [], usAnalyzed: false, usSaved: false }),
       analisis: set({ usAnalyzed: true, usSaved: false }),
       showResult: !!S.usAnalyzed && (S.usFiles || []).length > 0,
-      mapel: S.usMapel || 'Bahasa Sunda', setMapel: (e) => this.setState({ usMapel: e.target.value }),
-      counts: [
-        { label: 'Pilihan ganda', val: usC[0], range: usRng(1, usC[0]), dec: usStep(0, -1, 50), inc: usStep(0, 1, 50) },
-        { label: 'Isian singkat', val: usC[1], range: usRng(usC[0] + 1, usC[1]), dec: usStep(1, -1, 20), inc: usStep(1, 1, 20) },
-        { label: 'Uraian', val: usC[2], range: usRng(usC[0] + usC[1] + 1, usC[2]), dec: usStep(2, -1, 10), inc: usStep(2, 1, 10) }
-      ],
+      mapel: usMapelNama, setMapel: (e) => this.setState({ usMapel: e.target.value }),
+      rows: makeBagRows(usBag, usMut, 'No. '),
+      addBtns: makeAddBtns(usBag, usMut),
       opsi: [['ABC', 'A–C'], ['ABCD', 'A–D']].map(([id, label]) => Object.assign({ label, pick: set({ usOpsi: id, usSaved: false }) }, pill(usOp === id))),
       summary: usC[0] + ' Pilihan Ganda (' + (usOp === 'ABC' ? 'A–C' : 'A–D') + ') · ' + usC[1] + ' Isian singkat · ' + usC[2] + ' Uraian · ' + (usC[2] > 0 ? '2' : '1') + ' halaman A4',
       kunciPreview: usPreview,
-      simpan: () => this.setState({ usSaved: true, lay: Object.assign({}, S.lay, { SUNDA: { c: usC.slice(), opsi: usOp } }) }),
+      pdfName: 'LJK_' + usMapelNama.replace(/\s+/g, '') + '_v1.pdf',
+      simpan: () => this.setState({ usSaved: true, lay: Object.assign({}, S.lay, { INDONESIA: { bagian: usBag.map(b => ({ jenis: b.jenis, jumlah: b.jumlah })), opsi: usOp } }) }),
+      keLembar: set({ screen: 'lembar', lm: 'INDONESIA' }),
+      keKunci: set({ screen: 'kunci', kMapel: 'INDONESIA' }),
       saved: !!S.usSaved
     };
-    const KCNT = { INDONESIA: [20, 10, 5], SBDP: [15, 10, 0] };
-    const KBOBOT = { INDONESIA: [1.5, 2, 5], SBDP: [4, 4, 0] };
-    const KISIAN = { SUNDA: { 8: 'bolotot' }, MTK: { 2: '4 + 4', 7: '9,5 cm' }, PJOK: { 2: 'belakang / atas' } };
+    const KBOBOT = { INDONESIA: [1.5, 1.33, 5], SBDP: [4, 4, 0] };
+    const KISIAN = {
+      SUNDA: { 8: 'bolotot' },
+      MTK: { 2: '4 + 4', 7: '9,5 cm' },
+      PJOK: { 2: 'belakang / atas' },
+      INDONESIA: { 1: 'Kancil dan Burung Pipit', 2: 'Persediaan musim hujan', 3: 'Memakan biji tanpa izin', 4: 'Menghargai milik orang lain', 5: 'Sombong lalu bijaksana', 6: 'eksplanasi', 7: 'banjir', 8: 'tetapi / namun', 9: 'sehingga', 10: 'kluster', 11: 'kh', 12: 'kuliah', 13: 'oleh-oleh / hadiah', 14: 'fabel', 15: 'protagonis' }
+    };
     const KM = MAPEL.concat([{ id: 'PANCASILA', nama: 'Pancasila', key: '' }]);
-    const kcur = KM.find(m => m.id === S.kMapel) || KM[1];
+    const kcur = KM.find(m => m.id === S.kMapel) || KM[2];
     const kLay = layOf(kcur.id);
-    const kc = kLay.c;
+    const kBag = kLay.bagian;
+    const kc = bagCounts(kBag);
     const kLetters = kLay.opsi.split('');
     const fit = (arr, n) => Array.from({ length: n }, (_, i) => arr[i] || '');
-    const kd0 = S.kk[kcur.id] || { pg: kcur.key.split('').map((k, i) => (kcur.alt && kcur.alt[i + 1]) ? 'AC' : k), isian: Array.from({ length: 10 }, (_, i) => (KISIAN[kcur.id] || {})[i + 1] || ''), uraian: [], bobot: (KBOBOT[kcur.id] || [2, 2, 5]).slice() };
+    const kd0 = S.kk[kcur.id] || { pg: kcur.key.split('').map((k, i) => (kcur.alt && kcur.alt[i + 1]) ? 'AC' : k), isian: Array.from({ length: kc[1] }, (_, i) => (KISIAN[kcur.id] || {})[i + 1] || ''), uraian: [], bobot: (KBOBOT[kcur.id] || [2, 2, 5]).slice() };
     const kd = { pg: fit(kd0.pg, kc[0]).map(k => k.split('').filter(x => kLetters.indexOf(x) >= 0).join('')), isian: fit(kd0.isian, kc[1]), uraian: fit(kd0.uraian, kc[2]), bobot: kd0.bobot };
     const kBerubah = !!S.lay[kcur.id];
     if (!kd0.bobotManual && kBerubah) {
@@ -1323,21 +1445,48 @@ class Component extends DCLogic {
     const putK = (fn) => { const d = JSON.parse(JSON.stringify(kd)); fn(d); this.setState({ kk: Object.assign({}, this.state.kk, { [kcur.id]: d }), kkMsg: '' }); };
     const kTotal = Math.round((kc[0] * kd.bobot[0] + kc[1] * kd.bobot[1] + kc[2] * 2 * kd.bobot[2]) * 10) / 10;
     const kosong = kd.pg.filter(x => !x).length + kd.isian.filter(x => !x.trim()).length;
+    const kkSeksi = [];
+    let kNo = 1, kPgIdx = 0, kIsIdx = 0, kUrIdx = 0;
+    kBag.forEach((b, idx) => {
+      const huruf = String.fromCharCode(65 + idx);
+      const info = JENIS_INFO[b.jenis];
+      const awal = kNo, akhir = kNo + b.jumlah - 1;
+      const items = [];
+      for (let m = 0; m < b.jumlah; m++) {
+        const no = kNo + m;
+        if (b.jenis === 'pg') {
+          const pi = kPgIdx++;
+          const kVal = kd.pg[pi] || '';
+          items.push({ no, opts: kLetters.map(o => {
+            const on = kVal.indexOf(o) >= 0;
+            return { label: o, bg: on ? '#1D4ED8' : '#FFFFFF', fg: on ? '#FFFFFF' : '#4B5565', border: on ? '#1D4ED8' : '#CBD2DC',
+              pick: () => putK(d => { const c = d.pg[pi]; d.pg[pi] = c.indexOf(o) >= 0 ? c.replace(o, '') : (c + o).split('').sort().join(''); }) };
+          }) });
+        } else if (b.jenis === 'isian') {
+          const ii = kIsIdx++;
+          items.push({ no, val: kd.isian[ii] || '', ubah: (e) => putK(d => { d.isian[ii] = e.target.value; }) });
+        } else {
+          const ui = kUrIdx++;
+          items.push({ no, val: kd.uraian[ui] || '', ubah: (e) => putK(d => { d.uraian[ui] = e.target.value; }) });
+        }
+      }
+      kNo += b.jumlah;
+      kkSeksi.push({
+        judul: huruf + '. ' + info.judulKunci,
+        rentang: 'No. ' + (awal === akhir ? awal : awal + '–' + akhir),
+        ket: info.ketKunci,
+        isPg: b.jenis === 'pg', isIsian: b.jenis === 'isian', isUraian: b.jenis === 'uraian',
+        items
+      });
+    });
     const kk = {
-      total: String(kTotal).replace('.', ','), totBg: kTotal === 100 ? '#DCFCE7' : '#FEF3C7', totFg: kTotal === 100 ? '#166534' : '#92400E',
+      total: String(kTotal).replace('.', ','), totBg: kTotal >= 99.5 && kTotal <= 100.5 ? '#DCFCE7' : '#FEF3C7', totFg: kTotal >= 99.5 && kTotal <= 100.5 ? '#166534' : '#92400E',
       bobotManual: !!kd0.bobotManual,
       resetBobot: () => putK(d => { d.bobotManual = false; }),
       bobot: [['PG, per soal benar', 'poin × ' + kc[0] + ' soal'], ['Isian, per soal benar', 'poin × ' + kc[1] + ' soal'], ['Uraian, per level (0–2)', 'poin × 2 × ' + kc[2] + ' soal']]
         .map(([label, ket], j) => ({ label, ket, val: String(kd.bobot[j]), ubah: (e) => putK(d => { d.bobot = kd.bobot.slice(); d.bobotManual = true; d.bobot[j] = Math.max(0, parseFloat(String(e.target.value).replace(',', '.')) || 0); }) }))
         .filter((_, j) => kc[j] > 0),
-      pg: kd.pg.map((k, i) => ({ no: i + 1, opts: kLetters.map(o => {
-        const on = k.indexOf(o) >= 0;
-        return { label: o, bg: on ? '#1D4ED8' : '#FFFFFF', fg: on ? '#FFFFFF' : '#4B5565', border: on ? '#1D4ED8' : '#CBD2DC',
-          pick: () => putK(d => { const c = d.pg[i]; d.pg[i] = c.indexOf(o) >= 0 ? c.replace(o, '') : (c + o).split('').sort().join(''); }) };
-      }) })),
-      adaIsian: kc[1] > 0, adaUraian: kc[2] > 0,
-      isian: kd.isian.map((v, i) => ({ no: kc[0] + i + 1, val: v, ubah: (e) => putK(d => { d.isian[i] = e.target.value; }) })),
-      uraian: kd.uraian.map((v, i) => ({ no: kc[0] + kc[1] + i + 1, val: v, ubah: (e) => putK(d => { d.uraian[i] = e.target.value; }) })),
+      seksi: kkSeksi,
       simpan: () => this.setState({ kkMsg: kosong ? kosong + ' nomor PG/isian masih kosong. Kunci tersimpan sebagai draf; lengkapi sebelum menilai.' : 'Kunci ' + kcur.nama + ' tersimpan dan siap dipakai menilai.' }),
       pills: KM.map(m => Object.assign({ label: m.nama, pick: set({ kMapel: m.id, kkMsg: '' }) }, pill(kcur.id === m.id))),
       ringkas: kc[0] + ' PG (' + kLetters[0] + '–' + kLetters[kLetters.length - 1] + ') · ' + kc[1] + ' isian · ' + kc[2] + ' uraian',

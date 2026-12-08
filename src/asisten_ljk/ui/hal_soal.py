@@ -8,10 +8,10 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QHBoxLayout, QHeaderVi
                                QProgressBar, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..ai import PENYEDIA
-from ..lembar import BATAS, nomor_soal, rencana_halaman
+from ..lembar import normalisasi_bagian, rencana_halaman
 from ..soal import HasilSoal, sesuaikan_hasil_soal, terapkan_hasil_soal
-from .gaya import (Langkah, Pesan, baris, buka, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom, label,
-                   tabel_bersih, tombol)
+from .gaya import (EditorBagianSoal, Pesan, baris, buka, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
+                   label, tabel_bersih, tombol)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaAnalisisSoal
 
@@ -103,42 +103,30 @@ class HalSoal(Halaman):
         atas.addWidget(kolom("Kelas", self.l_kelas, "Dari menu Identitas"), 1, Qt.AlignTop)
         k2.addLayout(atas)
 
-        # Kontrol susunan soal yang bisa langsung disesuaikan guru sebelum membuat LJK
-        k2.addWidget(label("Susunan soal (bisa langsung disesuaikan bila jumlah berbeda dengan naskah)", "labelKolom"))
-        baris_sus = QHBoxLayout()
-        baris_sus.setSpacing(16)
-        self.spin: dict[str, Langkah] = {}
-        self.rentang: dict[str, QWidget] = {}
-        for kode, judul in [("pg", "Pilihan ganda"), ("isian", "Isian singkat"), ("uraian", "Uraian")]:
-            s = Langkah(0, BATAS[kode])
-            s.valueChanged.connect(self._ubah_susunan)
-            self.spin[kode] = s
-            rt = label("", "kecil")
-            self.rentang[kode] = rt
-            col = QVBoxLayout()
-            col.setSpacing(4)
-            col.addWidget(label(f"<b>{judul}</b>", wrap=False))
-            col.addWidget(s)
-            col.addWidget(rt)
-            baris_sus.addLayout(col)
+        # Kontrol urutan & jumlah bagian soal yang bisa langsung disesuaikan guru sebelum membuat LJK
+        self.editor_bagian = EditorBagianSoal(
+            judul_atas="Urutan bagian soal (mengikuti naskah; bisa ditambah atau diubah urutannya)",
+            sub_atas="",
+            awalan_nomor="No. ",
+            tombol_tambah_di_atas=True,
+        )
+        self.editor_bagian.berubah.connect(self._ubah_susunan)
+        k2.addWidget(self.editor_bagian)
+
         # Pilihan opsi PG (A-C / A-D)
-        col_opsi = QVBoxLayout()
-        col_opsi.setSpacing(4)
-        col_opsi.addWidget(label("<b>Pilihan PG</b>", wrap=False))
+        row_opsi_bar = QHBoxLayout()
+        row_opsi_bar.setSpacing(8)
+        row_opsi_bar.addWidget(
+            label("<b>Pilihan PG</b> <span style='font-weight:400; color:#56627A'>(opsi huruf)</span>", wrap=False), 1
+        )
         self.opsi = QButtonGroup(self)
-        row_opsi = QHBoxLayout()
-        row_opsi.setSpacing(6)
         for t in ("A–C", "A–D"):
             b = tombol(t, nama="opsiPG")
             b.setCheckable(True)
             self.opsi.addButton(b)
-            row_opsi.addWidget(b)
+            row_opsi_bar.addWidget(b)
         self.opsi.buttonClicked.connect(lambda _: self._ubah_susunan())
-        col_opsi.addLayout(row_opsi)
-        col_opsi.addWidget(label("Opsi huruf", "kecil"))
-        baris_sus.addLayout(col_opsi)
-        baris_sus.addStretch(1)
-        k2.addLayout(baris_sus)
+        k2.addLayout(row_opsi_bar)
 
         self.ringkasan_susunan = label("", "kotakAbu")
         k2.addWidget(self.ringkasan_susunan)
@@ -153,7 +141,7 @@ class HalSoal(Halaman):
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
         self.tabel_kunci.setColumnWidth(0, 64)
         self.tabel_kunci.verticalHeader().setDefaultSectionSize(36)
-        k2.addWidget(label("Pratinjau kunci jawaban (bisa diubah lagi di menu Kunci jawaban)", "labelKolom"))
+        k2.addWidget(label("Pratinjau kunci jawaban (urut sesuai bagian di atas; bisa diubah lagi di menu Kunci jawaban)", "labelKolom"))
         k2.addWidget(self.tabel_kunci)
 
         self.pesan_simpan = Pesan()
@@ -288,31 +276,30 @@ class HalSoal(Halaman):
         self.b_analisis.setEnabled(bool(self.berkas))
         self.pesan_analisis.tampil(f"Gagal menganalisis soal: {pesan}", "galat")
 
-    def _susunan_terpilih(self) -> tuple[int, int, int, str]:
+    def _susunan_terpilih(self) -> tuple[list[dict], int, int, int, str]:
         opsi = "ABC" if any(b.isChecked() and b.text() == "A–C" for b in self.opsi.buttons()) else "ABCD"
-        return self.spin["pg"].value(), self.spin["isian"].value(), self.spin["uraian"].value(), opsi
+        bag = self.editor_bagian.bagian()
+        pg = sum(b["jumlah"] for b in bag if b["jenis"] == "pg")
+        isian = sum(b["jumlah"] for b in bag if b["jenis"] == "isian")
+        uraian = sum(b["jumlah"] for b in bag if b["jenis"] == "uraian")
+        return bag, pg, isian, uraian, opsi
 
     def _ubah_susunan(self):
         if self._isi_ulang or self.hasil is None:
             return
-        pg, isian, uraian, opsi = self._susunan_terpilih()
+        bag, pg, isian, uraian, opsi = self._susunan_terpilih()
         if pg + isian + uraian == 0:
             self.ringkasan_susunan.setText("Minimal harus ada 1 soal (PG, Isian, atau Uraian).")
             self.tabel_kunci.setRowCount(0)
             isi_tinggi_tabel(self.tabel_kunci, maks=360)
             return
-        self.hasil = sesuaikan_hasil_soal(self.hasil, pg, isian, uraian, opsi)
+        self.hasil = sesuaikan_hasil_soal(self.hasil, pg, isian, uraian, opsi, bagian=bag)
         self._segarkan_pratinjau_hasil()
 
     def _segarkan_pratinjau_hasil(self):
         if self.hasil is None:
             return
         sus = self.hasil.susunan
-        no = nomor_soal(sus)
-        for kode in ("pg", "isian", "uraian"):
-            n = no[kode]
-            self.rentang[kode].setText(f"No. {n[0]}–{n[-1]}" if n else "Tidak ada")
-
         opsi_label = "A–C" if sus.get("opsi") == "ABC" else "A–D"
         try:
             hal = len(rencana_halaman(sus))
@@ -328,12 +315,13 @@ class HalSoal(Halaman):
         )
 
         baris_kunci: list[tuple[str, str, str]] = []
-        for n, v in sorted(self.hasil.kunci.get("pg", {}).items(), key=lambda x: int(x[0])):
+        for n, v in self.hasil.kunci.get("pg", {}).items():
             baris_kunci.append((n, "PG", v or "(belum terisi)"))
-        for n, v in sorted(self.hasil.kunci.get("isian", {}).items(), key=lambda x: int(x[0])):
+        for n, v in self.hasil.kunci.get("isian", {}).items():
             baris_kunci.append((n, "Isian", v or "(belum terisi)"))
-        for n, v in sorted(self.hasil.kunci.get("uraian", {}).items(), key=lambda x: int(x[0])):
+        for n, v in self.hasil.kunci.get("uraian", {}).items():
             baris_kunci.append((n, "Uraian", v or "(belum terisi)"))
+        baris_kunci.sort(key=lambda x: int(x[0]))
 
         self.tabel_kunci.setRowCount(len(baris_kunci))
         for i, (no_s, jenis, isi) in enumerate(baris_kunci):
@@ -350,8 +338,7 @@ class HalSoal(Halaman):
         self._isi_ulang = True
         self.e_mapel.setText(hasil.mapel)
         sus = hasil.susunan
-        for kode in ("pg", "isian", "uraian"):
-            self.spin[kode].setValue(sus[kode])
+        self.editor_bagian.atur(normalisasi_bagian(sus))
         for b in self.opsi.buttons():
             b.setChecked(b.text() == ("A–C" if sus.get("opsi") == "ABC" else "A–D"))
         self._isi_ulang = False
@@ -374,7 +361,7 @@ class HalSoal(Halaman):
     def simpan_otomatis(self):
         if self.hasil is None:
             return False
-        pg, isian, uraian, opsi = self._susunan_terpilih()
+        bag, pg, isian, uraian, opsi = self._susunan_terpilih()
         if pg + isian + uraian == 0:
             self.pesan_simpan.tampil("Minimal harus ada 1 soal sebelum membuat lembar jawab.", "galat")
             return False
@@ -389,7 +376,7 @@ class HalSoal(Halaman):
             self.pesan_simpan.tampil("Isi nama mata pelajaran terlebih dahulu.", "galat")
             return False
 
-        self.hasil = sesuaikan_hasil_soal(self.hasil, pg, isian, uraian, opsi)
+        self.hasil = sesuaikan_hasil_soal(self.hasil, pg, isian, uraian, opsi, bagian=bag)
         self.ctx.tutup_semua()
         try:
             u, versi, path_pdf, _ = terapkan_hasil_soal(

@@ -174,24 +174,38 @@ def luruskan(gray: np.ndarray) -> Kenal:
     hal, ids = max(per_hal.items(), key=lambda kv: len(kv[1]))
     if len(ids) < 2:
         return Kenal(False, jumlah_penanda=len(ids), pesan="Hanya 1 penanda terbaca; pindai ulang")
-    src = np.concatenate([penanda[i] for i in ids]).astype(np.float32)
-    dst = np.concatenate([_titik_penanda_pt(i) for i in ids]) * SKALA
-    if len(ids) >= 3:
-        M, _ = cv2.findHomography(src, dst, cv2.RANSAC, 6.0)
-    else:
-        # Dua penanda: cukup untuk transformasi afine (geser, putar, skala, miring).
-        A, _ = cv2.estimateAffine2D(src, dst, method=cv2.LMEDS)
-        M = None if A is None else np.vstack([A, [0, 0, 1]])
+    def _fit(id_list: list[int]):
+        src = np.concatenate([penanda[i] for i in id_list]).astype(np.float32)
+        dst = np.concatenate([_titik_penanda_pt(i) for i in id_list]) * SKALA
+        if len(id_list) >= 3:
+            M_fit, _ = cv2.findHomography(src, dst, cv2.RANSAC, 6.0)
+        else:
+            # Dua penanda: cukup untuk transformasi afine (geser, putar, skala, miring).
+            A, _ = cv2.estimateAffine2D(src, dst, method=cv2.LMEDS)
+            M_fit = None if A is None else np.vstack([A, [0, 0, 1]])
+        if M_fit is None:
+            return None, 999.0, {}
+        proj = cv2.perspectiveTransform(src.reshape(-1, 1, 2), M_fit).reshape(-1, 2)
+        errs = np.sqrt(((proj - dst) ** 2).sum(axis=1)) / SKALA
+        per_m = {mid: float(errs[idx * 4:(idx + 1) * 4].max()) for idx, mid in enumerate(id_list)}
+        return M_fit, max(per_m.values()), per_m
+
+    aktif = list(ids)
+    M, galat, per_m = _fit(aktif)
+    # Bila 1-2 penanda sedikit terlipat/tertarik di tepi kertas, buang penanda terburuk
+    # selama masih tersisa minimal 3 penanda yang cocok kuat.
+    while M is not None and galat > 4.0 and len(aktif) >= 4:
+        terburuk = max(per_m, key=per_m.get)
+        aktif = [i for i in aktif if i != terburuk]
+        M, galat, per_m = _fit(aktif)
     if M is None:
         return Kenal(False, jumlah_penanda=len(ids), pesan="Pelurusan gagal")
-    proj = cv2.perspectiveTransform(src.reshape(-1, 1, 2), M).reshape(-1, 2)
-    galat = float(np.sqrt(((proj - dst) ** 2).sum(axis=1)).max()) / SKALA
     if galat > 4.0:
         return Kenal(False, jumlah_penanda=len(ids), galat_pt=galat, pesan="Pelurusan tidak wajar")
     lebar, tinggi = ukuran_kanvas()
     lurus = cv2.warpPerspective(gray, M, (lebar, tinggi), flags=cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_CONSTANT, borderValue=255)
-    return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=len(ids), galat_pt=galat)
+    return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=len(aktif), galat_pt=galat)
 
 
 # ---------------------------------------------------------------------------
@@ -283,9 +297,16 @@ class Halaman:
         kertas = float(np.percentile(g, 92))
         kertas = max(kertas, 120.0)
         self.norm = np.clip(g * (255.0 / kertas), 0, 255).astype(np.uint8)
-        # Cetakan diperlebar sedikit agar selisih posisi 1-2 piksel tidak
-        # terbaca sebagai tinta.
-        self.templat_lebar = cv2.erode(self.templat, np.ones((5, 5), np.uint8))
+        # Masker cetakan biner: semua piksel cetakan (termasuk huruf/angka abu-abu muda
+        # A/B/C/D, 0..9, 1/2 dan garis tulis tipis) dijadikan 0 agar tidak terbaca sebagai
+        # tinta siswa/guru meskipun hasil scan hitam-putih (B&W) menghitamkannya.
+        cetakan = (self.templat < 245).astype(np.uint8) * 255
+        self.templat_lebar = np.where(
+            cv2.dilate(cetakan, np.ones((3, 3), np.uint8)) > 0, 0, 255
+        ).astype(np.uint8)
+        self.templat_tebal = np.where(
+            cv2.dilate(cetakan, np.ones((5, 5), np.uint8)) > 0, 0, 255
+        ).astype(np.uint8)
         self._hitung_geser()
 
     # -- pelurusan halus per blok --
@@ -315,23 +336,47 @@ class Halaman:
                 return self.geser.get(blok["nama"], (0.0, 0.0))
         return (0.0, 0.0)
 
-    def _potong(self, rect_pt, inset_pt=0.0):
+    def geser_lokal(self, rect_pt, pad_pt: float = 6.0, maks_px: int = 8) -> tuple[float, float]:
+        """Haluskan geser di sekitar satu baris isian/uraian (tahan regangan vertikal scanner)."""
+        base_dx, base_dy = self._geser_untuk(rect_pt)
         x, y, w, h = rect_pt if len(rect_pt) == 4 else (rect_pt[0], rect_pt[1], rect_pt[2], rect_pt[2])
-        dx, dy = self._geser_untuk((x, y, w, h))
+        x0 = max(0, int((x - pad_pt) * SKALA))
+        y0 = max(0, int((y - pad_pt) * SKALA))
+        x1 = min(self.templat.shape[1], int((x + w + pad_pt) * SKALA))
+        y1 = min(self.templat.shape[0], int((y + h + pad_pt) * SKALA))
+        t = 255.0 - cv2.GaussianBlur(self.templat[y0:y1, x0:x1], (3, 3), 0).astype(np.float32)
+        sx0 = max(0, int(round(x0 + base_dx)) - maks_px)
+        sy0 = max(0, int(round(y0 + base_dy)) - maks_px)
+        sx1 = min(self.norm.shape[1], int(round(x1 + base_dx)) + maks_px)
+        sy1 = min(self.norm.shape[0], int(round(y1 + base_dy)) + maks_px)
+        s = 255.0 - cv2.GaussianBlur(self.norm[sy0:sy1, sx0:sx1], (3, 3), 0).astype(np.float32)
+        if s.shape[0] < t.shape[0] or s.shape[1] < t.shape[1] or t.size == 0:
+            return base_dx, base_dy
+        res = cv2.matchTemplate(s, t, cv2.TM_CCOEFF_NORMED)
+        _, max_val, _, max_loc = cv2.minMaxLoc(res)
+        if max_val < 0.25:
+            return base_dx, base_dy
+        return float(sx0 + max_loc[0] - x0), float(sy0 + max_loc[1] - y0)
+
+    def _potong(self, rect_pt, inset_pt=0.0, geser: tuple[float, float] | None = None, tebal: bool = False):
+        x, y, w, h = rect_pt if len(rect_pt) == 4 else (rect_pt[0], rect_pt[1], rect_pt[2], rect_pt[2])
+        dx, dy = self._geser_untuk((x, y, w, h)) if geser is None else geser
         x0 = int(round((x + inset_pt) * SKALA))
         y0 = int(round((y + inset_pt) * SKALA))
         x1 = int(round((x + w - inset_pt) * SKALA))
         y1 = int(round((y + h - inset_pt) * SKALA))
         sx, sy = int(round(dx)), int(round(dy))
         scan = self.norm[max(0, y0 + sy):max(0, y1 + sy), max(0, x0 + sx):max(0, x1 + sx)]
-        tmpl = self.templat_lebar[y0:y1, x0:x1]
+        sumber_tmpl = self.templat_tebal if tebal else self.templat_lebar
+        tmpl = sumber_tmpl[y0:y1, x0:x1]
         if scan.shape != tmpl.shape:
             hh, ww = min(scan.shape[0], tmpl.shape[0]), min(scan.shape[1], tmpl.shape[1])
             scan, tmpl = scan[:hh, :ww], tmpl[:hh, :ww]
         return scan, tmpl
 
-    def rasio_tinta(self, rect_pt, inset_pt=2.2, ambang=TINTA_PENSIL) -> float:
-        scan, tmpl = self._potong(rect_pt, inset_pt)
+    def rasio_tinta(self, rect_pt, inset_pt=2.2, ambang=TINTA_PENSIL,
+                    geser: tuple[float, float] | None = None, tebal: bool = False) -> float:
+        scan, tmpl = self._potong(rect_pt, inset_pt, geser=geser, tebal=tebal)
         if scan.size == 0:
             return 0.0
         tinta = (tmpl.astype(np.int16) - scan.astype(np.int16)) >= ambang
@@ -405,26 +450,37 @@ def baca_isi_halaman(hal: Halaman, opsi: str = "ABCD") -> dict:
 
     isian = {}
     for no, el in L.get("isian", {}).items():
+        g_is = hal.geser_lokal(el["nomor"], pad_pt=6.0)
         isian[no] = {
-            "tulisan": round(hal.rasio_tinta(el["kotak"], inset_pt=3.0, ambang=TINTA_PENSIL), 4),
-            "coret": round(_rasio_coret(hal, el["nomor"]), 4),
+            "tulisan": round(hal.rasio_tinta(el["kotak"], inset_pt=3.0, ambang=TINTA_PENSIL,
+                                             geser=g_is, tebal=True), 4),
+            "coret": round(_rasio_coret(hal, el["nomor"], geser=g_is), 4),
         }
     hasil["isian"] = isian
 
     uraian = {}
     for no, el in L.get("uraian", {}).items():
-        rasio = {k: hal.rasio_tinta(r, ambang=TINTA_GURU) for k, r in el["skor"].items()}
+        nx, ny, nw, nh = el["nomor"]
+        g_ur = hal.geser_lokal([nx - 4, ny - 4, nw + 12, nh + 36], pad_pt=4.0)
+        rasio = {k: hal.rasio_tinta(r, ambang=TINTA_GURU, geser=g_ur) for k, r in el["skor"].items()}
         uraian[no] = {
-            "tulisan": round(hal.rasio_tinta(el["kotak"], inset_pt=3.0, ambang=TINTA_PENSIL), 4),
-            "coret": round(_rasio_coret(hal, el["nomor"]), 4),
+            "tulisan": round(hal.rasio_tinta(el["kotak"], inset_pt=3.0, ambang=TINTA_PENSIL,
+                                             geser=g_ur, tebal=True), 4),
+            "coret": round(_rasio_coret(hal, el["nomor"], geser=g_ur), 4),
             "skor_kotak": _bulat(rasio),
         }
     hasil["uraian"] = uraian
     return hasil
 
 
-def _rasio_coret(hal: Halaman, rect_nomor) -> float:
-    return hal.rasio_tinta(rect_nomor, inset_pt=1.0, ambang=TINTA_GURU)
+def _rasio_coret(hal: Halaman, rect_nomor, geser: tuple[float, float] | None = None) -> float:
+    scan, tmpl = hal._potong(rect_nomor, inset_pt=1.0, geser=geser, tebal=True)
+    if scan.size == 0:
+        return 0.0
+    tinta = ((tmpl.astype(np.int16) - scan.astype(np.int16)) >= TINTA_GURU).astype(np.uint8) * 255
+    # Hilangkan garis debu scanner tipis 1 piksel sambil mempertahankan coretan guru.
+    tinta = cv2.morphologyEx(tinta, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    return float((tinta > 0).mean())
 
 
 def _bulat(d: dict) -> dict:

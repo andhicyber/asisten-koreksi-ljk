@@ -162,11 +162,11 @@ def test_seluruh_13_halaman_dan_interaksi_mockup(qapp, tmp_path):
     hu.tambah_berkas([p_soal])
     hu.tampilkan_hasil(analisis_berkas_soal([p_soal], {"penyedia": "none"}))
     assert hu.kartu_hasil.isVisibleTo(hu)
-    # Guru bisa langsung mengubah jumlah soal di pratinjau Upload soal sebelum menyimpan
-    assert hu.spin["pg"].value() == 2
-    hu.spin["pg"].setValue(3)
+    # Guru bisa langsung mengubah jumlah/urutan soal di pratinjau Upload soal sebelum menyimpan
+    assert hu.editor_bagian.baris_widget[0]["spin"].value() == 2
+    hu.editor_bagian.baris_widget[0]["spin"].setValue(3)
     assert hu.hasil.susunan["pg"] == 3
-    hu.spin["pg"].setValue(2)
+    hu.editor_bagian.baris_widget[0]["spin"].setValue(2)
     assert hu.simpan_otomatis() is True
     assert hu.kartu_selesai.isVisibleTo(hu)
     _ambil_screenshot(win, "03b_upload_soal")
@@ -181,9 +181,9 @@ def test_seluruh_13_halaman_dan_interaksi_mockup(qapp, tmp_path):
     hl = win.halaman["lembar"]
     hl._pilih("__baru__")
     hl.nama.setText("B. Sunda")
-    hl.spin["pg"].setValue(15)
-    hl.spin["isian"].setValue(10)
-    hl.spin["uraian"].setValue(5)
+    hl.editor_bagian.baris_widget[0]["spin"].setValue(15)
+    hl.editor_bagian.baris_widget[1]["spin"].setValue(10)
+    hl.editor_bagian.baris_widget[2]["spin"].setValue(5)
     assert "LJK_B.Sunda_v1.pdf" in hl.info.text()
     hl._gambar_pratinjau()
     assert hl.pratinjau.count() == 2
@@ -192,7 +192,7 @@ def test_seluruh_13_halaman_dan_interaksi_mockup(qapp, tmp_path):
     _ambil_screenshot(win, "04_buat_lembar")
 
     # Buat versi 2 untuk menguji lencana 'ikut perubahan lembar' di Kunci jawaban
-    hl.spin["pg"].setValue(20)
+    hl.editor_bagian.baris_widget[0]["spin"].setValue(20)
     assert hl.simpan() is True
 
     # 5. Kunci jawaban: lencana ikut perubahan lembar, multi-jawaban PG, bobot otomatis
@@ -424,7 +424,7 @@ def test_seluruh_13_halaman_dan_interaksi_mockup(qapp, tmp_path):
     assert not hai.k_key.isVisibleTo(hai)
     assert hai.k_alamat.isVisibleTo(hai)
     hai.simpan()
-    assert "Ollama" in win.status_ai.text()
+    assert ctx.peng.ai["penyedia"] == "ollama"
 
     # 13. Tentang + Pratinjau installer 2 langkah interaktif
     win.ke("tentang")
@@ -599,5 +599,156 @@ def test_undo_permanen_lintas_halaman_dan_buka_ulang(qapp, tmp_path):
 
     win2.close()
     ctx2.tutup_semua()
+
+
+def test_ui_urutan_ljk_sesuai_soal_tetap_terjaga(tmp_path):
+    """Pastikan urutan bagian dari Upload soal tetap terjaga di Buat lembar jawab & Kunci jawaban."""
+    from asisten_ljk.soal import analisis_soal_offline
+    from bantu import pengaturan
+
+    QApplication.instance() or QApplication([])
+    peng = pengaturan(tmp_path)
+    ctx = Konteks(peng)
+    win = Jendela(ctx)
+    win.show()
+    QApplication.processEvents()
+
+    teks = (
+        "Mata Pelajaran : B. Indonesia\n"
+        "I. Isilah dengan jawaban yang paling tepat!\n"
+        "1. Siapa tokoh utama cerita tersebut?\n"
+        "2. Di mana latar tempat cerita tersebut?\n"
+        "3. Apa pesan moral cerita tersebut?\n"
+        "II. Berilah tanda silang (X) pada huruf A, B, C, atau D!\n"
+        "4. Penyebab perubahan iklim adalah ....\nA. a B. b C. c D. d\n"
+        "5. Kata hubung sebab akibat adalah ....\n"
+        "6. Gagasan utama paragraf tersebut adalah ....\n"
+        "III. Isilah titik-titik berikut!\n"
+        "7. Teks yang menjelaskan fenomena disebut ....\n"
+        "8. Makna ungkapan buah tangan adalah ....\n"
+        "IV. Jawablah pertanyaan berikut!\n"
+        "9. Tuliskan tiga struktur teks eksplanasi!\n"
+        "10. Jelaskan akibat tidak jujur di masyarakat!\n"
+    )
+    hasil = analisis_soal_offline(teks)
+    win.ke("upload_soal")
+    hs = win.halaman["upload_soal"]
+    hs.tampilkan_hasil(hasil)
+    assert [(r["huruf"].text(), r["jenis"], r["rentang"].text()) for r in hs.editor_bagian.baris_widget] == [
+        ("A", "isian", "No. 1–3"),
+        ("B", "pg", "No. 4–6"),
+        ("C", "isian", "No. 7–8"),
+        ("D", "uraian", "No. 9–10"),
+    ]
+    assert hs.simpan_otomatis() is True
+
+    # Pindah ke Buat lembar jawab: urutan & versi v1 harus tetap terjaga (bukan jadi v2 / 1-3 PG!)
+    win.ke("lembar")
+    hl = win.halaman["lembar"]
+    assert hl.editor_bagian.bagian() == [
+        {"jenis": "isian", "jumlah": 3},
+        {"jenis": "pg", "jumlah": 3},
+        {"jenis": "isian", "jumlah": 2},
+        {"jenis": "uraian", "jumlah": 2},
+    ]
+    assert [(r["huruf"].text(), r["rentang"].text()) for r in hl.editor_bagian.baris_widget] == [
+        ("A", "Nomor 1–3"),
+        ("B", "Nomor 4–6"),
+        ("C", "Nomor 7–8"),
+        ("D", "Nomor 9–10"),
+    ]
+    assert "v1.pdf" in hl.info.text()
+
+    # Pindah ke Kunci jawaban: nomor soal & urutan kartu sesuai urutan naskah
+    win.ke("kunci")
+    hk = win.halaman["kunci"]
+    assert sorted(hk.e_isian.keys()) == [1, 2, 3, 7, 8]
+    assert sorted(hk.pg_tombol.keys()) == [4, 5, 6]
+    assert sorted(hk.e_uraian.keys()) == [9, 10]
+    from PySide6.QtWidgets import QLabel
+
+    judul_seksi = [k.findChild(QLabel, "judulKartu").text() for k in hk.kartu_seksi]
+    assert len(judul_seksi) == 4
+    assert "A. Isian" in judul_seksi[0] and "No. 1–3" in judul_seksi[0]
+    assert "B. Pilihan ganda" in judul_seksi[1] and "No. 4–6" in judul_seksi[1]
+    assert "C. Isian" in judul_seksi[2] and "No. 7–8" in judul_seksi[2]
+    assert "D. Uraian" in judul_seksi[3] and "No. 9–10" in judul_seksi[3]
+
+    win.close()
+    ctx.tutup_semua()
+
+
+def test_ui_editor_bagian_semua_mapel_dan_mapel_baru(tmp_path):
+    """Editor urutan bagian (tambah, hapus, geser atas/bawah) bekerja di mapel usulan, mapel ada, & + Mapel baru."""
+    from PySide6.QtWidgets import QLabel
+    from bantu import pengaturan
+
+    QApplication.instance() or QApplication([])
+    peng = pengaturan(tmp_path)
+    ctx = Konteks(peng)
+    win = Jendela(ctx)
+    win.show()
+    QApplication.processEvents()
+
+    win.ke("lembar")
+    hl = win.halaman["lembar"]
+
+    # 1. Mapel usulan (~Pancasila): hapus Uraian, geser Isian ke atas PG -> [Isian 10, PG 20]
+    hl._pilih("~Pancasila")
+    assert len(hl.editor_bagian.baris_widget) == 3
+    hl.editor_bagian.baris_widget[2]["hapus"].click()  # hapus Uraian
+    hl.editor_bagian.baris_widget[1]["naik"].click()   # naikkan Isian di atas PG
+    assert hl.editor_bagian.bagian() == [
+        {"jenis": "isian", "jumlah": 10},
+        {"jenis": "pg", "jumlah": 20},
+    ]
+    assert hl.simpan() is True
+
+    # 2. + Mapel baru: buat B. Arab dengan susunan Isian 5 -> PG 20 -> Isian 10 -> Uraian 5
+    hl._pilih("__baru__")
+    hl.nama.setText("B. Arab")
+    hl.editor_bagian.tombol_tambah["isian"].click()  # append Isian 5 di indeks 3
+    hl.editor_bagian.baris_widget[3]["naik"].click()  # 3 -> 2 (di atas Uraian)
+    hl.editor_bagian.baris_widget[2]["naik"].click()  # 2 -> 1 (di atas Isian 10, tidak tergabung saat edit!)
+    hl.editor_bagian.baris_widget[1]["naik"].click()  # 1 -> 0 (paling atas, sebelum PG 20)
+    assert hl.editor_bagian.bagian() == [
+        {"jenis": "isian", "jumlah": 5},
+        {"jenis": "pg", "jumlah": 20},
+        {"jenis": "isian", "jumlah": 10},
+        {"jenis": "uraian", "jumlah": 5},
+    ]
+    assert hl.simpan() is True
+    assert ctx.ujian("B. Arab").susunan()["bagian"] == [
+        {"jenis": "isian", "jumlah": 5},
+        {"jenis": "pg", "jumlah": 20},
+        {"jenis": "isian", "jumlah": 10},
+        {"jenis": "uraian", "jumlah": 5},
+    ]
+
+    # Cek Kunci jawaban B. Arab: 4 kartu sesuai urutan A, B, C, D
+    win.ke("kunci")
+    hk = win.halaman["kunci"]
+    assert hk.mapel == "B. Arab"
+    judul_seksi = [k.findChild(QLabel, "judulKartu").text() for k in hk.kartu_seksi]
+    assert len(judul_seksi) == 4
+    assert "A. Isian" in judul_seksi[0] and "No. 1–5" in judul_seksi[0]
+    assert "B. Pilihan ganda" in judul_seksi[1] and "No. 6–25" in judul_seksi[1]
+    assert "C. Isian" in judul_seksi[2] and "No. 26–35" in judul_seksi[2]
+    assert "D. Uraian" in judul_seksi[3] and "No. 36–40" in judul_seksi[3]
+
+    # 3. Mapel yang sudah tersimpan (Pancasila): tambah + Uraian -> otomatis jadi v2
+    win.ke("lembar")
+    hl._pilih("Pancasila")
+    assert hl.editor_bagian.bagian() == [
+        {"jenis": "isian", "jumlah": 10},
+        {"jenis": "pg", "jumlah": 20},
+    ]
+    hl.editor_bagian.tombol_tambah["uraian"].click()
+    assert "v2.pdf" in hl.info.text()
+    assert hl.simpan() is True
+    assert ctx.ujian("Pancasila").versi_terakhir() == 2
+
+    win.close()
+    ctx.tutup_semua()
 
 

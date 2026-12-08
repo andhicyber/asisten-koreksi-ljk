@@ -27,7 +27,7 @@ import numpy as np
 from .ai import GalatAI, KlienAI
 from .data import NAMA_DB, Ujian
 from .konfigurasi import aman
-from .lembar import BATAS, nomor_soal
+from .lembar import BATAS, bagian_baku, format_rentang_nomor, nomor_soal, normalisasi_bagian, normalisasi_susunan, sesuaikan_bagian
 from .nilai import bobot_otomatis
 
 EKSTENSI_GAMBAR = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -49,12 +49,20 @@ PROMPT_ANALISIS_SOAL = (
     "dan jenis soal yang sama bisa muncul di lebih dari satu bagian (mis. Bagian I Isian 1-5 + Bagian III Isian 26-35 = 15 isian). "
     "Abaikan watermark pemindai (seperti 'Dipindai dengan CamScanner') dan nomor baris tabel di dalam soal. "
     "Hitung jumlah butir soal sebenarnya pada masing-masing jenis soal.\n"
+    "- Periksa SETIAP halaman mulai dari baris pertama sampai terakhir, termasuk bagian soal pendek tepat di bawah "
+    "teks bacaan/cerita pada halaman pertama (mis. Bagian I Isian 1-5 sebelum Bagian II Pilihan Ganda).\n"
+    "- Catat urutan kemunculan bagian PERSIS seperti di naskah soal pada field \"bagian\" "
+    "(daftar objek {\"jenis\": \"pg\"|\"isian\"|\"uraian\", \"jumlah\": N}). Contoh bila Bagian I Isian 1-5, "
+    "Bagian II PG 6-25, Bagian III Isian 26-35, Bagian IV Uraian 36-40, tulis: "
+    "[{\"jenis\": \"isian\", \"jumlah\": 5}, {\"jenis\": \"pg\", \"jumlah\": 20}, "
+    "{\"jenis\": \"isian\", \"jumlah\": 10}, {\"jenis\": \"uraian\", \"jumlah\": 5}].\n"
     "- Tentukan apakah Pilihan Ganda memakai pilihan A-C (\"ABC\") atau A-D (\"ABCD\").\n"
     "- Deteksi nama mata pelajaran secara singkat (contoh: Matematika, IPAS, Pancasila, B. Indonesia, B. Sunda, PJOK, Seni Budaya).\n"
     "- Buat usulan kunci jawaban akurat untuk SETIAP nomor soal, urut dari soal pertama sampai terakhir per bagian:\n"
     "  * pg: daftar objek {\"no\": 1, \"kunci\": \"B\"} sebanyak tepat jumlah_pg (bila 2 jawaban benar, gabung mis. \"AC\").\n"
     "  * isian: daftar objek {\"no\": 1, \"kunci\": \"fotosintesis\"} sebanyak tepat jumlah_isian (alternatif pisah \" / \").\n"
-    "  * uraian: daftar objek {\"no\": 1, \"kunci\": \"Skor 2 bila ...\"} sebanyak tepat jumlah_uraian.\n"
+    "  * uraian: daftar objek {\"no\": 1, \"kunci\": \"Skor 2 bila ...; Skor 1 bila ...\"} sebanyak tepat jumlah_uraian. "
+    "Skala nilai uraian HANYA 0, 1, atau 2 (MAKSIMAL Skor 2; JANGAN menulis Skor 3 atau lebih).\n"
     "- Jika di naskah soal sudah tercantum kunci jawaban resmi, utamakan kunci tersebut.\n"
     "Pastikan len(pg) == jumlah_pg, len(isian) == jumlah_isian, dan len(uraian) == jumlah_uraian.\n"
     "Jawab HANYA dengan JSON valid tanpa teks lain:\n"
@@ -64,6 +72,7 @@ PROMPT_ANALISIS_SOAL = (
     "  \"jumlah_pg\": 2,\n"
     "  \"jumlah_isian\": 1,\n"
     "  \"jumlah_uraian\": 1,\n"
+    "  \"bagian\": [{\"jenis\": \"pg\", \"jumlah\": 2}, {\"jenis\": \"isian\", \"jumlah\": 1}, {\"jenis\": \"uraian\", \"jumlah\": 1}],\n"
     "  \"pg\": [{\"no\": 1, \"kunci\": \"A\"}, {\"no\": 2, \"kunci\": \"B\"}],\n"
     "  \"isian\": [{\"no\": 1, \"kunci\": \"jawaban 1\"}],\n"
     "  \"uraian\": [{\"no\": 1, \"kunci\": \"pedoman 1\"}]\n"
@@ -556,7 +565,8 @@ def ocr_gambar_offline(gambar_list: list[np.ndarray]) -> str:
 # Normalisasi susunan & kunci
 # ---------------------------------------------------------------------------
 def _bangun_hasil(mapel: str, opsi: str, pg_list: list[str], isian_list: list[str], uraian_list: list[str],
-                  sumber: str, catatan: list[str], info_baca: str = "") -> HasilSoal:
+                  sumber: str, catatan: list[str], info_baca: str = "",
+                  bagian: list[dict] | None = None) -> HasilSoal:
     opsi = "ABC" if str(opsi).upper().strip() == "ABC" else "ABCD"
     pg_list = pg_list[:BATAS["pg"]]
     isian_list = isian_list[:BATAS["isian"]]
@@ -565,7 +575,10 @@ def _bangun_hasil(mapel: str, opsi: str, pg_list: list[str], isian_list: list[st
     if len(pg_list) + len(isian_list) + len(uraian_list) == 0:
         raise ValueError("Tidak ada soal yang terdeteksi dari berkas tersebut.")
 
-    susunan = {"pg": len(pg_list), "isian": len(isian_list), "uraian": len(uraian_list), "opsi": opsi}
+    susunan = normalisasi_susunan({
+        "pg": len(pg_list), "isian": len(isian_list), "uraian": len(uraian_list),
+        "opsi": opsi, "bagian": bagian,
+    })
     no = nomor_soal(susunan)
     huruf_sah = set(opsi)
 
@@ -582,12 +595,32 @@ def _bangun_hasil(mapel: str, opsi: str, pg_list: list[str], isian_list: list[st
                      info_baca=info_baca)
 
 
-def sesuaikan_hasil_soal(hasil: HasilSoal, pg: int, isian: int, uraian: int, opsi: str) -> HasilSoal:
-    """Sesuaikan jumlah PG/Isian/Uraian atau opsi A-C/A-D sambil mempertahankan kunci yang sudah ada."""
-    pg = max(0, min(BATAS["pg"], int(pg)))
-    isian = max(0, min(BATAS["isian"], int(isian)))
-    uraian = max(0, min(BATAS["uraian"], int(uraian)))
+def sesuaikan_hasil_soal(hasil: HasilSoal, pg: int, isian: int, uraian: int, opsi: str,
+                         bagian: list[dict] | None = None) -> HasilSoal:
+    """Sesuaikan jumlah/urutan bagian PG/Isian/Uraian atau opsi A-C/A-D sambil mempertahankan kunci."""
     opsi = "ABC" if str(opsi).upper().strip() == "ABC" else "ABCD"
+    if bagian is not None:
+        sisa = dict(BATAS)
+        bag_baru: list[dict] = []
+        tot = {"pg": 0, "isian": 0, "uraian": 0}
+        for b in bagian:
+            if not isinstance(b, dict):
+                continue
+            j = str(b.get("jenis", "")).strip().lower()
+            if j not in tot:
+                continue
+            jml = max(0, min(sisa[j], int(b.get("jumlah", 0) or 0)))
+            if jml <= 0:
+                continue
+            sisa[j] -= jml
+            tot[j] += jml
+            bag_baru.append({"jenis": j, "jumlah": jml})
+        pg, isian, uraian = tot["pg"], tot["isian"], tot["uraian"]
+    else:
+        pg = max(0, min(BATAS["pg"], int(pg)))
+        isian = max(0, min(BATAS["isian"], int(isian)))
+        uraian = max(0, min(BATAS["uraian"], int(uraian)))
+        bag_baru = sesuaikan_bagian(hasil.susunan.get("bagian"), pg, isian, uraian)
 
     lama_pg = [v for _, v in sorted(hasil.kunci.get("pg", {}).items(), key=lambda x: int(x[0]))]
     lama_is = [v for _, v in sorted(hasil.kunci.get("isian", {}).items(), key=lambda x: int(x[0]))]
@@ -597,7 +630,8 @@ def sesuaikan_hasil_soal(hasil: HasilSoal, pg: int, isian: int, uraian: int, ops
     is_list = (lama_is + [""] * isian)[:isian]
     ur_list = (lama_ur + [""] * uraian)[:uraian]
     return _bangun_hasil(hasil.mapel, opsi, pg_list, is_list, ur_list,
-                         sumber=hasil.sumber, catatan=list(hasil.catatan), info_baca=hasil.info_baca)
+                         sumber=hasil.sumber, catatan=list(hasil.catatan),
+                         info_baca=hasil.info_baca, bagian=bag_baru)
 
 
 def _int_aman(val) -> int | None:
@@ -748,6 +782,7 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
     pg_nos: list[int] = []
     is_nos: list[int] = []
     ur_nos: list[int] = []
+    urutan_bagian: list[dict] = []
     blok_saat_ini: list[int] = []
     pemisah_blok = ""
     punya_kepala_bagian = False
@@ -758,6 +793,13 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
     kunci_ur_map: dict[int, str] = {}
     sub_kunci = "pg"
 
+    def _catat_blok():
+        if bagian in ("pg", "isian", "uraian") and blok_saat_ini:
+            if urutan_bagian and urutan_bagian[-1]["jenis"] == bagian:
+                urutan_bagian[-1]["jumlah"] += len(blok_saat_ini)
+            else:
+                urutan_bagian.append({"jenis": bagian, "jumlah": len(blok_saat_ini)})
+
     for raw in teks.splitlines():
         line = raw.strip()
         if not line or line.startswith("--- Halaman "):
@@ -767,6 +809,7 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
             continue
 
         if re.match(r"^(?:kunci\s+jawaban|pembahasan|pedoman\s+penskoran)\b", low):
+            _catat_blok()
             bagian = "kunci"
             sub_kunci = "pg"
             blok_saat_ini = []
@@ -792,6 +835,7 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
 
         kep = _deteksi_kepala_bagian(line)
         if kep:
+            _catat_blok()
             bagian = kep
             blok_saat_ini = []
             pemisah_blok = ""
@@ -853,6 +897,7 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
                         target.extend(tambahan)
                         terakhir_global = max(terakhir_global, n)
 
+    _catat_blok()
     opsi = "ABCD" if ada_opsi_d or not pg_nos else "ABC"
     pg_list = [kunci_pg_map.get(n, "") for n in pg_nos]
     is_list = [kunci_is_map.get(n, "") for n in is_nos]
@@ -876,7 +921,8 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
     else:
         catatan.append("Kunci jawaban yang tercantum di naskah ikut terbaca. Periksa kembali di menu Kunci jawaban.")
 
-    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="offline", catatan=catatan, info_baca=info_baca)
+    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="offline",
+                         catatan=catatan, info_baca=info_baca, bagian=urutan_bagian)
 
 
 # ---------------------------------------------------------------------------
@@ -896,30 +942,192 @@ def _ekstrak_json_soal(jawab: str) -> dict:
     raise GalatAI("Jawaban AI tidak berisi JSON susunan soal yang valid.")
 
 
+def _infer_bagian_dari_ai(d: dict, n_pg: int, n_is: int, n_ur: int) -> list[dict] | None:
+    """Ambil urutan bagian dari field 'bagian' AI, atau simpulkan dari nomor soal asli di pg/isian/uraian."""
+    bag = d.get("bagian")
+    if isinstance(bag, list) and bag:
+        tot = {"pg": 0, "isian": 0, "uraian": 0}
+        bersih = []
+        sah = True
+        for item in bag:
+            if not isinstance(item, dict):
+                sah = False
+                break
+            j = str(item.get("jenis", "")).strip().lower()
+            jml = _int_aman(item.get("jumlah")) or 0
+            if j not in tot or jml <= 0:
+                if jml == 0 and j in tot:
+                    continue
+                sah = False
+                break
+            tot[j] += jml
+            if bersih and bersih[-1]["jenis"] == j:
+                bersih[-1]["jumlah"] += jml
+            else:
+                bersih.append({"jenis": j, "jumlah": jml})
+        if sah and bersih and tot == {"pg": n_pg, "isian": n_is, "uraian": n_ur}:
+            return bersih
+
+    # Cadangan: simpulkan urutan dari nomor ('no') pada item pg/isian/uraian bila nomornya saling lepas.
+    pasangan: list[tuple[int, str]] = []
+    terlihat: set[int] = set()
+    for jenis, field_val in (("pg", d.get("pg")), ("isian", d.get("isian")), ("uraian", d.get("uraian"))):
+        if not isinstance(field_val, list):
+            continue
+        for x in field_val:
+            if not isinstance(x, dict):
+                return None
+            no_i = _int_aman(x.get("no", x.get("nomor")))
+            if no_i is None or no_i <= 0 or no_i in terlihat:
+                return None
+            terlihat.add(no_i)
+            pasangan.append((no_i, jenis))
+    if len(pasangan) != (n_pg + n_is + n_ur) or not pasangan:
+        return None
+    pasangan.sort(key=lambda t: t[0])
+    hasil: list[dict] = []
+    for _, jenis in pasangan:
+        if hasil and hasil[-1]["jenis"] == jenis:
+            hasil[-1]["jumlah"] += 1
+        else:
+            hasil.append({"jenis": jenis, "jumlah": 1})
+    return hasil
+
+
+def _ringkasan_panduan_struktur(pra: HasilSoal) -> str:
+    """Susun petunjuk struktur awal dari parser lokal/OCR untuk disertakan pada prompt AI."""
+    bag = normalisasi_bagian(pra.susunan)
+    if not bag:
+        return ""
+    label_j = {"pg": "PILIHAN GANDA", "isian": "ISIAN", "uraian": "URAIAN"}
+    baris = []
+    cur = 1
+    for i, b in enumerate(bag, start=1):
+        j = int(b["jumlah"])
+        awal, akhir = cur, cur + j - 1
+        cur += j
+        baris.append(f"  Bagian {i}: {label_j[b['jenis']]} (No. {awal}-{akhir}, {j} soal)")
+    s = pra.susunan
+    return (
+        "--- PETUNJUK STRUKTUR TERDETEKSI OCR LOKAL (WAJIB DIPERIKSA TELITI) ---\n"
+        "Urutan bagian yang terbaca dari naskah:\n"
+        + "\n".join(baris)
+        + f"\nTotal awal: {s['pg']} PG, {s['isian']} Isian, {s['uraian']} Uraian "
+        f"({s['pg'] + s['isian'] + s['uraian']} soal).\n"
+        "Pastikan SELURUH bagian di atas (termasuk Bagian 1 pada halaman pertama bila memang ada di gambar/teks) "
+        "ikut dihitung, ditulis urutannya pada field \"bagian\", dan dibuatkan usulan kunci jawabannya."
+    )
+
+
+def _rekonsiliasi_bagian_ocr_ai(
+    bag_ai: list[dict] | None,
+    pg_list: list[str],
+    is_list: list[str],
+    ur_list: list[str],
+    pra_offline: HasilSoal | None,
+) -> tuple[list[dict] | None, list[str], list[str], list[str], str | None]:
+    """Validasi silang struktur bagian AI terhadap hasil parser lokal/OCR.
+
+    1. Bila jumlah soal sama persis tetapi AI tidak mengirim urutan non-baku yang jelas terdeteksi OCR,
+       pertahankan urutan bagian OCR.
+    2. Bila AI melewatkan satu atau lebih bagian utuh yang terdeteksi OCR (mis. Bagian I Isian 1-5
+       terlewat sehingga hasil AI menjadi sub-urutan persis dari bagian OCR), pulihkan struktur lengkap
+       OCR dan tempatkan kunci AI pada nomor bagian yang tepat (bagian yang terlewat dibiarkan kosong).
+    """
+    if pra_offline is None:
+        return bag_ai, pg_list, is_list, ur_list, None
+
+    bag_ocr = normalisasi_bagian(pra_offline.susunan)
+    if not bag_ocr:
+        return bag_ai, pg_list, is_list, ur_list, None
+
+    sus_ai = {"pg": len(pg_list), "isian": len(is_list), "uraian": len(ur_list), "bagian": bag_ai}
+    bag_ai_eff = normalisasi_bagian(sus_ai)
+
+    # Kasus 1: total per jenis sama, tetapi AI tidak memberi urutan non-baku sementara OCR mendeteksinya.
+    if (
+        len(pg_list) == pra_offline.susunan["pg"]
+        and len(is_list) == pra_offline.susunan["isian"]
+        and len(ur_list) == pra_offline.susunan["uraian"]
+    ):
+        if (bag_ai is None or bagian_baku(bag_ai_eff)) and not bagian_baku(bag_ocr):
+            return bag_ocr, pg_list, is_list, ur_list, None
+        return bag_ai, pg_list, is_list, ur_list, None
+
+    # Kasus 2: AI melewatkan >= 1 bagian utuh (bag_ai_eff adalah sub-urutan persis dari bag_ocr).
+    if len(bag_ocr) <= len(bag_ai_eff):
+        return bag_ai, pg_list, is_list, ur_list, None
+
+    cocok_idx: list[int] = []
+    pos = 0
+    for b_ai in bag_ai_eff:
+        ditemukan = -1
+        for k in range(pos, len(bag_ocr)):
+            if bag_ocr[k]["jenis"] == b_ai["jenis"] and int(bag_ocr[k]["jumlah"]) == int(b_ai["jumlah"]):
+                ditemukan = k
+                break
+        if ditemukan < 0:
+            return bag_ai, pg_list, is_list, ur_list, None
+        cocok_idx.append(ditemukan)
+        pos = ditemukan + 1
+
+    cocok_set = set(cocok_idx)
+    sumber_kunci = {"pg": list(pg_list), "isian": list(is_list), "uraian": list(ur_list)}
+    kursor = {"pg": 0, "isian": 0, "uraian": 0}
+    baru = {"pg": [], "isian": [], "uraian": []}
+    terlewat_ket: list[str] = []
+    label_j = {"pg": "PG", "isian": "Isian", "uraian": "Uraian"}
+    cur_no = 1
+    for i, b in enumerate(bag_ocr):
+        j = b["jenis"]
+        jml = int(b["jumlah"])
+        awal, akhir = cur_no, cur_no + jml - 1
+        cur_no += jml
+        if i in cocok_set:
+            mulai = kursor[j]
+            baru[j].extend(sumber_kunci[j][mulai:mulai + jml])
+            kursor[j] = mulai + jml
+        else:
+            baru[j].extend([""] * jml)
+            terlewat_ket.append(f"{label_j[j]} No. {awal}–{akhir} ({jml} soal)")
+
+    note = (
+        f"Catatan lintas-cek OCR: AI sempat melewatkan {', '.join(terlewat_ket)}. "
+        "Struktur & urutan LJK otomatis dipulihkan sesuai naskah asli; silakan lengkapi kunci yang kosong di Kunci jawaban."
+    )
+    return bag_ocr, baru["pg"], baru["isian"], baru["uraian"], note
+
+
 def analisis_soal_ai(teks: str, gambar_list: list[np.ndarray], klien: KlienAI, nama_berkas: str = "",
-                     info_baca: str = "", peringatan: list[str] | None = None) -> HasilSoal:
+                     info_baca: str = "", peringatan: list[str] | None = None,
+                     pra_offline: HasilSoal | None = None) -> HasilSoal:
     if not klien.aktif:
         raise GalatAI("Penyedia AI belum aktif.")
+
+    panduan = _ringkasan_panduan_struktur(pra_offline) if pra_offline is not None else ""
+    tambahan_panduan = f"\n\n{panduan}" if panduan else ""
 
     if teks.strip() and gambar_list:
         potongan = teks[:MAKS_KARAKTER_TEKS]
         prompt = (
-            f"{PROMPT_ANALISIS_SOAL}\n\n"
-            "Dokumen terdiri dari teks dan beberapa halaman gambar. Gabungkan keduanya tanpa menghitung ganda.\n"
+            f"{PROMPT_ANALISIS_SOAL}{tambahan_panduan}\n\n"
+            "Dokumen terdiri dari gambar halaman soal beserta teks/hasil OCR. Cocokkan keduanya tanpa menghitung ganda "
+            "dan jangan melewatkan satu bagian pun.\n"
             f"--- TEKS NASKAH SOAL ---\n{potongan}"
         )
         jawab = klien.tanya_multi(prompt, gambar_list)
     elif teks.strip():
         potongan = teks[:MAKS_KARAKTER_TEKS]
-        prompt = f"{PROMPT_ANALISIS_SOAL}\n\n--- NASKAH SOAL ---\n{potongan}"
+        prompt = f"{PROMPT_ANALISIS_SOAL}{tambahan_panduan}\n\n--- NASKAH SOAL ---\n{potongan}"
         jawab = klien.tanya_teks(prompt)
     elif gambar_list:
-        jawab = klien.tanya_multi(PROMPT_ANALISIS_SOAL, gambar_list)
+        prompt = f"{PROMPT_ANALISIS_SOAL}{tambahan_panduan}"
+        jawab = klien.tanya_multi(prompt, gambar_list)
     else:
         raise ValueError("Tidak ada teks maupun gambar yang bisa dibaca dari berkas soal.")
 
     d = _ekstrak_json_soal(jawab)
-    mapel = str(d.get("mapel") or "").strip() or _deteksi_mapel(teks, nama_berkas)
+    mapel = str(d.get("mapel") or "").strip() or (pra_offline.mapel if pra_offline else "") or _deteksi_mapel(teks, nama_berkas)
     opsi = str(d.get("opsi") or "ABCD").strip().upper()
 
     j_pg = _int_aman(d.get("jumlah_pg"))
@@ -930,38 +1138,65 @@ def analisis_soal_ai(teks: str, gambar_list: list[np.ndarray], klien: KlienAI, n
     is_list, sel_is = _list_dari_field(d.get("isian"), j_is)
     ur_list, sel_ur = _list_dari_field(d.get("uraian"), j_ur)
 
+    bag_ai = _infer_bagian_dari_ai(d, len(pg_list), len(is_list), len(ur_list))
+    bag_final, pg_list, is_list, ur_list, cat_ocr = _rekonsiliasi_bagian_ocr_ai(
+        bag_ai, pg_list, is_list, ur_list, pra_offline
+    )
+
     catatan = list(peringatan or [])
     catatan.append(
         f"Susunan soal dan usulan kunci jawaban dibuat otomatis oleh {klien.info['nama']} ({klien.model})."
     )
+    if cat_ocr:
+        catatan.append(cat_ocr)
     if sel_pg or sel_is or sel_ur:
         catatan.append(
             "Ada selisih antara jumlah soal dan jumlah baris kunci dari AI; periksa jumlah soal di bawah "
             "dan lengkapi kunci yang masih kosong di menu Kunci jawaban."
         )
     catatan.append("Periksa kembali jumlah soal di bawah ini dan tinjau usulan kunci di menu Kunci jawaban sebelum menilai.")
-    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="ai", catatan=catatan, info_baca=info_baca)
+    return _bangun_hasil(mapel, opsi, pg_list, is_list, ur_list, sumber="ai",
+                         catatan=catatan, info_baca=info_baca, bagian=bag_final)
 
 
 def analisis_berkas_soal(paths: list[Path], pengaturan_ai: dict | None = None) -> HasilSoal:
-    """Alur lengkap: muat berkas soal -> analisis dengan AI (bila aktif) atau offline parser (+ OCR gambar)."""
+    """Alur lengkap: muat berkas soal -> analisis hibrida (OCR lokal + AI bila aktif) atau offline parser."""
     if not paths:
         raise ValueError("Pilih minimal satu berkas soal terlebih dahulu.")
     dok = muat_dokumen_soal_rinci(paths)
     nama_berkas = Path(paths[0]).stem
     klien = KlienAI(pengaturan_ai or {"penyedia": "none"})
-    if klien.aktif:
-        return analisis_soal_ai(dok.teks, dok.gambar_list, klien, nama_berkas=nama_berkas,
-                                info_baca=dok.info_baca, peringatan=dok.peringatan)
+
     teks = dok.teks
     info_baca = dok.info_baca
     sumber_ocr = False
-    if dok.gambar_list:
-        teks_ocr = ocr_gambar_offline(dok.gambar_list)
+    if dok.gambar_list and (not klien.aktif or not teks.strip()):
+        try:
+            teks_ocr = ocr_gambar_offline(dok.gambar_list)
+        except Exception:  # noqa: BLE001
+            teks_ocr = ""
         if teks_ocr.strip():
             teks = "\n\n".join(t for t in (teks, teks_ocr) if t.strip())
             sumber_ocr = True
-            info_baca = (info_baca + " · OCR offline") if info_baca else "Dibaca: OCR offline"
+            info_baca = (info_baca + " · OCR lokal") if (klien.aktif and info_baca) else (
+                (info_baca + " · OCR offline") if info_baca else "Dibaca: OCR offline"
+            )
+
+    if klien.aktif:
+        pra_offline: HasilSoal | None = None
+        if teks.strip():
+            try:
+                pra_offline = analisis_soal_offline(
+                    teks, nama_berkas=nama_berkas, info_baca=info_baca,
+                    peringatan=dok.peringatan, sumber_ocr=sumber_ocr,
+                )
+            except Exception:  # noqa: BLE001
+                pra_offline = None
+        return analisis_soal_ai(
+            teks, dok.gambar_list, klien, nama_berkas=nama_berkas,
+            info_baca=info_baca, peringatan=dok.peringatan, pra_offline=pra_offline,
+        )
+
     return analisis_soal_offline(teks, nama_berkas=nama_berkas, info_baca=info_baca,
                                  peringatan=dok.peringatan, sumber_ocr=sumber_ocr)
 
