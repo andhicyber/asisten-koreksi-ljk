@@ -189,6 +189,7 @@ class Penilai:
             self._ujian.setdefault(u.ujian_id, u)
         tersentuh: dict[str, Ujian] = {}
         peta_qr_asing: dict[tuple[str, int], tuple[Ujian, int]] = {}
+        absen_kelas: dict[Path, set[int]] = {}
         for i, path in enumerate(berkas):
             path = Path(path)
             dari_scan_masuk = self._dalam_scan_masuk(path)
@@ -283,6 +284,13 @@ class Penilai:
                     rk.dilewati += 1
                     ada_dilewati_absen = True
                     continue
+                if u.folder not in absen_kelas:
+                    from . import siswa as modul_siswa
+                    absen_kelas[u.folder] = {d["absen"] for d in modul_siswa.muat(u.folder.parent)}
+                if (bacaan.get("absen_status") == "ok" and absen_kelas[u.folder]
+                        and bacaan.get("no_absen") not in absen_kelas[u.folder]):
+                    # Terbaca jelas tetapi tidak ada di daftar siswa (mis. 13 tertukar jadi 31): minta guru memeriksa.
+                    bacaan["absen_status"] = "ragu"
                 from .nilai import kekuatan_tanda_guru
 
                 lid = u.tambah_lembar(

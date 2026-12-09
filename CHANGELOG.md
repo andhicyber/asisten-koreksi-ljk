@@ -7,6 +7,8 @@
 - Perbaiki deteksi scan dobel pada lembar LJK 4-sudut lama (tanpa templat PDF): bagian cetakan yang sama di semua
   lembar halaman tersebut (median piksel) kini dikurangi terlebih dahulu sebelum menghitung korelasi, sehingga lembar
   dua siswa berbeda di halaman yang minim tulisan tidak lagi keliru disingkirkan sebagai scan dobel.
+- No. Absen yang terbaca jelas tetapi tidak ada di daftar siswa kelas (mis. 13 dihitamkan terbalik jadi 31) kini
+  masuk ke *Perbaiki No. Absen*, tidak lagi diam-diam dinilai sebagai siswa yang tidak ada.
 
 ## 1.0.7 (2026-12-09)
 - Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk

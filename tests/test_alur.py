@@ -87,6 +87,23 @@ def test_lembar_dobel_dan_absen_kosong(lingkungan):
     p.tutup()
 
 
+def test_absen_di_luar_daftar_siswa_jadi_ragu(lingkungan):
+    """Nomor terbaca jelas tetapi tidak ada di daftar siswa (13 tertukar jadi 31) -> Perbaiki No. Absen."""
+    import json
+    peng, u, scan = lingkungan
+    (u.folder.parent / "daftar_siswa.json").write_text(
+        json.dumps([{"absen": n, "nama": f"Siswa {n}"} for n in range(1, 29)]), encoding="utf-8")
+    berkas = scan_siswa(u, isi_benar(31), scan, "terbalik", seed=11, halaman=[1])
+    berkas += scan_siswa(u, isi_benar(13), scan, "benar", seed=12, halaman=[1])
+    p = Penilai(peng)
+    assert p.impor(berkas).terbaca == 2
+    p.tutup()
+    rk = hitung(u)
+    assert [l["absen"] for l in rk.absen_ragu] == [31]
+    assert rk.absen_ragu[0]["absen_status"] == "ragu"
+    assert 13 in rk.siswa and 31 not in rk.siswa
+
+
 def test_tanpa_koreksi_dan_mode(lingkungan):
     peng, u, scan = lingkungan
     isi = isi_benar(9)
