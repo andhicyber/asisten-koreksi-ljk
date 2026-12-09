@@ -13,7 +13,7 @@ from ..baca import EKSTENSI
 from ..excel import buat_rekap, nama_berkas_rekap, potongan_soal
 from ..nilai import MODE, hitung
 from .gaya import (BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
-                   label, pixmap_dari, tabel_bersih, tombol, TabGaris)
+                   label, pixmap_dari, tabel_bersih, tanya, tombol, TabGaris)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaNilai
 
@@ -89,7 +89,9 @@ class HalNilai(Halaman):
         k.addWidget(baris(self.pil_siswa, self.l_absen, self.e_absen, jarak=10))
         self.b_mulai = tombol("Mulai menilai", self.mulai, "utama")
         self.b_ulang = tombol("Nilai ulang mapel aktif", self.nilai_ulang, "tautan")
-        k.addWidget(baris(self.b_mulai, self.b_ulang))
+        self.b_reset = tombol("Reset penilaian mapel", self.reset_penilaian, "tautan")
+        self.b_reset.setStyleSheet("color:#B42318;")
+        k.addWidget(baris(self.b_mulai, self.b_ulang, self.b_reset))
         self.pesan = Pesan()
         k.addWidget(self.pesan)
         self.w_form = kartu(k, margin=20)
@@ -152,6 +154,9 @@ class HalNilai(Halaman):
                 self.baru[str(p)] = self.ctx.ujian(m).mapel
         self.b_ulang.setText(f"Nilai ulang {u.mapel}" if u else "Nilai ulang mapel aktif")
         self.b_ulang.setVisible(bool(u))
+        ada_hasil = bool(u and u.lembar())
+        self.b_reset.setText(f"Reset penilaian {u.mapel}" if u else "Reset penilaian mapel")
+        self.b_reset.setVisible(ada_hasil)
         self._perbarui_terdeteksi()
 
     def _pilih_mode(self, m):
@@ -219,6 +224,7 @@ class HalNilai(Halaman):
         self.ctx.tutup_semua()
         self.b_mulai.setEnabled(False)
         self.b_ulang.setEnabled(False)
+        self.b_reset.setEnabled(False)
         self.pesan.sembunyi()
         self._bersih_hasil()
         nama_target = Path(folder_target).name if folder_target else (
@@ -254,6 +260,38 @@ class HalNilai(Halaman):
             return
         self._jalan([], self.ctx.folder_kelas / m, nilai_ulang=True)
 
+    def reset_penilaian(self):
+        if self.pekerja and self.pekerja.isRunning():
+            return
+        m = self.ctx.mapel_sah()
+        u = self.ctx.ujian(m) if m else None
+        if u is None:
+            return
+        nama = u.mapel
+        n_lembar = len(u.lembar())
+        if not tanya(
+            self,
+            f"Reset penilaian {nama}",
+            f"Batalkan seluruh hasil penilaian awal untuk mapel {nama} ({n_lembar} lembar)?\n\n"
+            "Semua hasil scan, keputusan Periksa jawaban, validasi, dan rekap Excel lama akan dihapus "
+            "agar Anda dapat menilai ulang dari awal.\n\n"
+            "Lembar jawab PDF dan Kunci jawaban TIDAK akan dihapus (cadangan otomatis juga disimpan).",
+        ):
+            return
+        try:
+            hasil = u.reset_penilaian(self.ctx.peng.folder_data / "cadangan")
+        except OSError as e:
+            galat(self, "Gagal mereset penilaian", f"Pastikan file Excel rekap tidak sedang dibuka.\n\n{e}")
+            return
+        self.daftar.clear()
+        self._bersih_hasil()
+        self.ctx.segarkan()
+        self.pesan.tampil(
+            f"Penilaian {nama} berhasil direset ({hasil['lembar']} lembar dihapus). "
+            "Lembar jawab dan kunci tetap aman — silakan nilai ulang dari awal.",
+            "ok",
+        )
+
     def _bersih_hasil(self):
         while self.hasil_lay.count():
             w = self.hasil_lay.takeAt(0).widget()
@@ -265,6 +303,7 @@ class HalNilai(Halaman):
     def _gagal(self, teks):
         self.b_mulai.setEnabled(True)
         self.b_ulang.setEnabled(True)
+        self.b_reset.setEnabled(True)
         self._tahap("form")
         self.pesan.tampil("Penilaian berhenti karena galat:\n" + teks, "galat")
         self.ctx.segarkan()
@@ -272,6 +311,7 @@ class HalNilai(Halaman):
     def _selesai(self, data):
         self.b_mulai.setEnabled(True)
         self.b_ulang.setEnabled(True)
+        self.b_reset.setEnabled(True)
         rk = data["ringkasan"]
         hasil = data["hasil"]
         self._bersih_hasil()

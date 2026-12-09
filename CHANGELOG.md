@@ -4,6 +4,9 @@
 - Pencegahan duplikat sinonim mata pelajaran: **Upload soal** dan **Buat lembar jawab** kini mengenali sinonim umum
   (seperti `B. Indonesia` / `Bahasa Indonesia`, `PPKn` / `Pancasila`, `B. Sunda` / `Bahasa Sunda`, `MTK` / `Matematika`,
   `PAI` / `Pend. Agama`, `SBdP` / `Seni Budaya`, `PJOK` / `Penjas`) sehingga tidak lagi membuat folder mapel kembar.
+- Fitur **Reset penilaian mapel** di menu **Nilai lembar baru**: guru kini dapat membatalkan seluruh hasil penilaian
+  awal satu mapel (menghapus scan, keputusan, validasi, dan rekap Excel lama dengan cadangan otomatis) tanpa menghapus
+  Lembar jawab PDF dan Kunci jawaban agar dapat dinilai ulang dari awal.
 
 ## 1.0.3 (2026-12-09)
 - Perbaikan menu **Periksa jawaban**: kunci jawaban Isian dan rubrik/pedoman Uraian kini selalu tampil pada mode

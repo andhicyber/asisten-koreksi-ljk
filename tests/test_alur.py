@@ -1,6 +1,8 @@
 """Uji alur lengkap: lembar -> scan sintetis -> impor -> nilai -> Excel."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import openpyxl
 import pytest
 
@@ -191,4 +193,36 @@ def test_periksa_jawaban_tampilkan_kunci_isian_dan_rubrik_uraian_mode_manual(lin
     assert peta.get(("pg", 1)) == KUNCI[0]
     assert peta.get(("isian", 21)) == "Bhineka Tunggal Ika / Bhinneka Tunggal Ika"
     assert peta.get(("uraian", 31)) == "Menyebutkan minimal 2 contoh pengamalan sila ke-3 (skor 2)"
+    p.tutup()
+
+
+def test_reset_penilaian_batalkan_awal_dan_jaga_kunci_lembar(lingkungan):
+    peng, u, scan = lingkungan
+    berkas = scan_siswa(u, isi_benar(5), scan, "s5", seed=21)
+    p = Penilai(peng)
+    assert p.impor(berkas).terbaca == 2
+    u.set_keputusan("5:pg:1", 0.0, "uji")
+    xl = buat_rekap(u, {5: "Siswa Lima"})
+    assert xl.is_file()
+    id_awal = u.ujian_id
+    kunci_awal = u.kunci()
+    versi_awal = u.daftar_versi()
+
+    # Reset penilaian awal (cadangan otomatis tersimpan)
+    hasil = u.reset_penilaian(peng.folder_data / "cadangan")
+    assert hasil["lembar"] == 2
+    assert hasil["cadangan"] and Path(hasil["cadangan"]).is_file()
+    assert u.lembar() == []
+    assert u.keputusan() == {}
+    assert u.validasi() == {}
+    assert not xl.exists()
+    # Lembar jawab PDF, layout, ujian_id, dan kunci jawaban tetap utuh!
+    assert u.ujian_id == id_awal
+    assert u.daftar_versi() == versi_awal
+    assert u.kunci() == kunci_awal
+
+    # Scan yang sama persis bisa diimpor ulang dari awal (tidak ditolak dobel_berkas)
+    imp2 = p.impor(berkas)
+    assert imp2.terbaca == 2 and imp2.dobel_berkas == 0
+    assert hitung(u).siswa[5].skor["total"] == pytest.approx(100)
     p.tutup()

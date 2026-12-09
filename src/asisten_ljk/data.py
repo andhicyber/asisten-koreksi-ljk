@@ -475,6 +475,28 @@ class Ujian:
             p.unlink(missing_ok=True)
         return tujuan
 
+    def reset_penilaian(self, folder_cadangan: Path | None = None) -> dict:
+        """Batalkan seluruh hasil penilaian awal mapel ini tanpa menghapus lembar jawab PDF & kunci."""
+        cadangan_path = self.cadangkan(Path(folder_cadangan)) if folder_cadangan else None
+        jml_lembar = int(self.db.execute("SELECT COUNT(*) FROM lembar").fetchone()[0])
+        for tabel in ("lembar", "validasi", "keputusan", "ai_cache", "catatan", "riwayat_aksi"):
+            self.db.execute(f"DELETE FROM {tabel}")
+        self.db.commit()
+
+        # Bersihkan berkas scan masuk, gambar lurus, gagal scan, dan rekap Excel lama.
+        # Folder 1_lembar_jawab dan data_ujian.db (PDF, layout, kunci, identitas) tetap utuh.
+        for sub in ("2_scan_masuk", "3_terbaca", "4_cek_gagal_scan", "5_rekap", "5_rekap_excel"):
+            d = self.folder / sub
+            if not d.is_dir():
+                continue
+            for item in list(d.iterdir()):
+                if item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+                elif sub not in ("5_rekap", "5_rekap_excel") or item.suffix.lower() in (".xlsx", ".xls"):
+                    item.unlink(missing_ok=True)
+        siapkan_folder_mapel(self.folder)
+        return {"lembar": jml_lembar, "cadangan": str(cadangan_path) if cadangan_path else ""}
+
 
 def _posisi_sama(a: dict, b: dict) -> bool:
     def bersih(L):

@@ -110,7 +110,14 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
             <template data-k="if" value="{{ scope.some }}" hint-placeholder-val="{{ false }}"><label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4B5565">No. Absen <input value="3, 12" style="font: inherit; font-size: 14px; color: #141A26; padding: 9px; width: 90px; border: 1px solid #CBD2DC; border-radius: 8px"></label></template>
           </div>
         </div>
-        <button onClick="{{ startRun }}" style="align-self: flex-start; border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 600; min-height: 44px">Mulai menilai</button>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+          <button onClick="{{ startRun }}" style="border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 600; min-height: 44px">Mulai menilai</button>
+          <button onClick="{{ startRun }}" style="border: 0; background: transparent; color: #1D4ED8; border-radius: 8px; padding: 10px 12px; font-size: 14px; font-weight: 600; min-height: 44px">Nilai ulang B. Sunda</button>
+          <button onClick="{{ resetPenilaian }}" style="border: 0; background: transparent; color: #B42318; border-radius: 8px; padding: 10px 12px; font-size: 14px; font-weight: 600; min-height: 44px">Reset penilaian B. Sunda</button>
+        </div>
+        <template data-k="if" value="{{ resetMsg }}" hint-placeholder-val="{{ false }}">
+          <div style="background: #E7F6EC; color: #166534; border-radius: 8px; padding: 10px 12px; font-size: 13px">{{ resetMsg }}</div>
+        </template>
       </div>
     </template>
     <template data-k="if" value="{{ runBusy }}" hint-placeholder-val="{{ false }}">
@@ -1497,6 +1504,8 @@ class Component extends DCLogic {
       nav, go, is, modes, modeLabel, startRun, progress: pr, progressText, warnings, excelName,
       runForm: S.run === 'form', runBusy: S.run === 'busy', runDone: S.run === 'done',
       resetRun: set({ run: 'form', progress: 0 }),
+      resetPenilaian: set({ resetMsg: 'Penilaian B. Sunda berhasil direset. Lembar jawab PDF dan kunci tetap aman — silakan nilai ulang dari awal.' }),
+      resetMsg: S.resetMsg || '',
       scope: { some: S.scope === 'some', allBg: S.scope === 'all' ? '#1D4ED8' : '#FFFFFF', allFg: S.scope === 'all' ? '#FFFFFF' : '#1D4ED8', someBg: S.scope === 'some' ? '#1D4ED8' : '#FFFFFF', someFg: S.scope === 'some' ? '#FFFFFF' : '#1D4ED8' },
       scopeAll: set({ scope: 'all' }), scopeSome: set({ scope: 'some' }),
       statusRows, homeStats, todo, sw, kk, idSaved: S.idSaved, idKelas: S.idKelas, idf: { sekolah: S.idSekolah, asesmen: S.idAsesmen, tp: S.idTp, setSekolah: (e) => this.setState({ idSekolah: e.target.value, idSaved: false }), setAsesmen: (e) => this.setState({ idAsesmen: e.target.value, idSaved: false }), setTp: (e) => this.setState({ idTp: e.target.value, idSaved: false }) }, setKelas: (e) => this.setState({ idKelas: e.target.value, idSaved: false }), saveId: set({ idSaved: true }), q, queueRows,
