@@ -917,3 +917,39 @@ def test_kelompokkan_folder_soal_banyak_mapel(tmp_path):
     assert pilih_nama_mapel("B Sund", "Bahasa Sunda") == "Bahasa Sunda"
     assert pilih_nama_mapel("PPKn", "Matematika") == "PPKn"
     assert pilih_nama_mapel("IPAS", "") == "IPAS"
+
+
+def test_offline_soal_bernomor_diawali_kata_judul_bagian_tetap_terhitung():
+    from asisten_ljk.soal import analisis_soal_offline
+
+    def naskah(baris_isian: list[str], judul_isian: str = "II. Isian Singkat") -> str:
+        b = ["Mata Pelajaran: Matematika", "I. Pilihan Ganda"]
+        for n in range(1, 11):
+            b += [f"{n}. Pertanyaan nomor {n} adalah ...", "A. satu B. dua C. tiga D. empat"]
+        b.append(judul_isian)
+        b += baris_isian
+        b += ["III. Uraian", "16. Jelaskan jawaban nomor 16!", "17. Jelaskan jawaban nomor 17!"]
+        return "\n".join(b)
+
+    # Soal nomor 11 diawali "Isilah titik-titik" / "Lengkapilah" bukan judul bagian
+    isian = [f"{n}. Isilah titik-titik nomor {n} ..." for n in range(11, 16)]
+    h = analisis_soal_offline(naskah(isian))
+    assert (h.susunan["pg"], h.susunan["isian"], h.susunan["uraian"]) == (10, 5, 2)
+    isian = ["11. Lengkapilah kalimat berikut: ibu kota Indonesia adalah ...."] + \
+            [f"{n}. Hasil dari {n} ditambah 2 adalah ...." for n in range(12, 16)]
+    h = analisis_soal_offline(naskah(isian))
+    assert (h.susunan["pg"], h.susunan["isian"], h.susunan["uraian"]) == (10, 5, 2)
+
+    # Soal nomor 1 diawali kata judul (penomoran tiap bagian mulai dari 1)
+    teks = "\n".join([
+        "I. Pilihan Ganda", "1. Pertanyaan satu ...", "A. a B. b C. c D. d", "2. Pertanyaan dua ...", "A. a B. b C. c D. d",
+        "II. Isian Singkat", "1. Lengkapilah kalimat berikut dengan tepat ....", "2. Ibu kota Jawa Barat adalah ....",
+        "III. Uraian", "1. Jelaskan manfaat air!",
+    ])
+    h = analisis_soal_offline(teks)
+    assert (h.susunan["pg"], h.susunan["isian"], h.susunan["uraian"]) == (2, 2, 1)
+
+    # Judul "II." yang terbaca OCR sebagai "11." tetap dikenali sebagai judul bagian
+    isian = [f"{n}. Hasil dari {n} ditambah 2 adalah ...." for n in range(11, 16)]
+    h = analisis_soal_offline(naskah(isian, judul_isian="11. Isilah titik-titik di bawah ini dengan benar!"))
+    assert (h.susunan["pg"], h.susunan["isian"], h.susunan["uraian"]) == (10, 5, 2)

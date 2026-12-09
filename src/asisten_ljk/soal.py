@@ -764,6 +764,20 @@ def _deteksi_kepala_bagian(line: str) -> str | None:
     return None
 
 
+def _soal_bernomor_bukan_judul(baris: list[str], i: int, line: str) -> bool:
+    """Prefiks judul bagian menerima '1'/'11' sebagai salah baca OCR untuk 'I'/'II'. Baris seperti
+    '11. Isilah titik-titik ...' adalah soal bila nomor soal berikutnya tepat +1 (bukan nomor yang sama)."""
+    m = re.match(r"^\s*(1{1,3})\s*[\.\):\-]", line)
+    if not m:
+        return False
+    n = int(m.group(1))
+    for nxt in baris[i + 1:]:
+        m_no = re.match(r"^(\d{1,2})\s*[\.\)](?:\s|$|[A-Za-z\.\(])", _normalisasi_awal_nomor(nxt.strip()))
+        if m_no:
+            return int(m_no.group(1)) == n + 1
+    return False
+
+
 def _normalisasi_awal_nomor(line: str) -> str:
     """Rapikan salah baca OCR yang umum pada nomor soal di awal baris (mis. 'I.', 'IO.', 'I I.')."""
     s = re.sub(r"^([Il])\s*([\.\)])(?=\s|$|[A-Za-z\(])", r"1\2", line)
@@ -802,7 +816,8 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
             else:
                 urutan_bagian.append({"jenis": bagian, "jumlah": len(blok_saat_ini)})
 
-    for raw in teks.splitlines():
+    semua_baris = teks.splitlines()
+    for i_baris, raw in enumerate(semua_baris):
         line = raw.strip()
         if not line or line.startswith("--- Halaman "):
             continue
@@ -836,6 +851,8 @@ def analisis_soal_offline(teks: str, nama_berkas: str = "", info_baca: str = "",
             continue
 
         kep = _deteksi_kepala_bagian(line)
+        if kep and _soal_bernomor_bukan_judul(semua_baris, i_baris, line):
+            kep = None
         if kep:
             _catat_blok()
             bagian = kep

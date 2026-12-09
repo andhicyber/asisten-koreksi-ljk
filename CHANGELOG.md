@@ -1,5 +1,10 @@
 # Catatan perubahan
 
+## 1.0.8 (belum dirilis)
+- Perbaiki analisis soal tanpa AI: soal bernomor 1 atau 11 yang kalimatnya diawali kata judul bagian
+  (mis. *"11. Isilah titik-titik ..."*, *"1. Lengkapilah kalimat ..."*) kini ikut terhitung, tidak lagi dianggap
+  judul bagian. Judul *"II."* yang terbaca OCR sebagai *"11."* tetap dikenali sebagai judul.
+
 ## 1.0.7 (2026-12-09)
 - Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk
   (1 subfolder = 1 mapel, mis. `4. B Indo`, `7. Matematika`), otomatis memakai subfolder `Soal`/`Scan Soal` dan
