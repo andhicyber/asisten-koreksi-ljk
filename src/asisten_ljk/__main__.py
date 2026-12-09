@@ -25,9 +25,32 @@ def main() -> int:
         ok = k.berhasil and k.qr == ("UJI123", 1, 1) and len(templat) == 2
         print("uji mandiri:", "OK" if ok else "GAGAL")
         return 0 if ok else 1
+    _catat_crash()
     from .ui.app import main as jalankan
 
     return jalankan()
+
+
+_berkas_crash = None
+
+
+def _catat_crash() -> None:
+    """Tulis jejak crash (mis. access violation di Qt) ke crash.log di folder konfigurasi."""
+    global _berkas_crash
+    import faulthandler
+    import time
+
+    from .konfigurasi import folder_konfigurasi
+
+    try:
+        p = folder_konfigurasi() / "crash.log"
+        mode = "w" if p.exists() and p.stat().st_size > 1_000_000 else "a"
+        _berkas_crash = open(p, mode, encoding="utf-8")
+        _berkas_crash.write(f"=== aplikasi dibuka {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
+        _berkas_crash.flush()
+        faulthandler.enable(file=_berkas_crash, all_threads=True)
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":

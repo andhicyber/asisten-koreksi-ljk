@@ -9,6 +9,8 @@
   dua siswa berbeda di halaman yang minim tulisan tidak lagi keliru disingkirkan sebagai scan dobel.
 - No. Absen yang terbaca jelas tetapi tidak ada di daftar siswa kelas (mis. 13 dihitamkan terbalik jadi 31) kini
   masuk ke *Perbaiki No. Absen*, tidak lagi diam-diam dinilai sebagai siswa yang tidak ada.
+- Tambah `crash.log` di folder konfigurasi: bila aplikasi tertutup sendiri, jejak Python saat crash tersimpan
+  untuk dianalisis.
 
 ## 1.0.7 (2026-12-09)
 - Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk
