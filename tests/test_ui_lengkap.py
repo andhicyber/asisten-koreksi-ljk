@@ -752,3 +752,125 @@ def test_ui_editor_bagian_semua_mapel_dan_mapel_baru(tmp_path):
     ctx.tutup_semua()
 
 
+def test_zoom_isi_dan_tutup_buka_sidebar(qapp, tmp_path):
+    """Zoom area isi (80%-160%) tidak mengubah sidebar, serta tombol & Ctrl+B tutup/buka sidebar tersimpan."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QKeyEvent, QWheelEvent
+
+    from asisten_ljk.ui.gaya import ZOOM_MAKS, ZOOM_MIN, skalakan_qss
+
+    # 1. Uji skalakan_qss
+    contoh = "QWidget { font-size: 14px; padding: 10px 0px; border: 1px solid #000; }"
+    assert skalakan_qss(contoh, 1.0) == contoh
+    qss_120 = skalakan_qss(contoh, 1.2)
+    assert "17px" in qss_120
+    assert "12px 0px" in qss_120
+    assert "border: 1px solid" in qss_120
+
+    # 2. Buat jendela & uji Ctrl + mouse wheel hanya mengubah area isi (sidebar tetap 232px)
+    jalur_peng = tmp_path / "pengaturan.json"
+    peng = Pengaturan(jalur_peng)
+    peng.data["folder_data"] = str(tmp_path / "data")
+    ctx = Konteks(peng)
+    win = Jendela(ctx)
+    win.show()
+    QApplication.processEvents()
+
+    assert win.sisi.width() == 232
+    assert win.sisi.isVisibleTo(win)
+    assert not win.rel_kiri.isVisibleTo(win)
+    win.ke("absen")
+    hal_absen = win.halaman["absen"]
+    assert hal_absen.isi.maximumWidth() == 900
+
+    def _kirim_wheel(dy: int, ctrl: bool = True):
+        ev = QWheelEvent(
+            QPointF(100, 100),
+            QPointF(100, 100),
+            QPoint(0, 0),
+            QPoint(0, dy),
+            Qt.NoButton,
+            Qt.ControlModifier if ctrl else Qt.NoModifier,
+            Qt.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(hal_absen, ev)
+        QApplication.processEvents()
+        return ev
+
+    # Tanpa Ctrl tidak boleh mengubah zoom
+    _kirim_wheel(120, ctrl=False)
+    assert win._zoom_persen == 100
+
+    # Ctrl + scroll ke atas -> 110%, lalu 120% (sidebar tetap 232px, area isi membesar)
+    ev1 = _kirim_wheel(120, ctrl=True)
+    assert ev1.isAccepted()
+    assert win._zoom_persen == 110
+    _kirim_wheel(120, ctrl=True)
+    assert win._zoom_persen == 120
+    assert win.sisi.width() == 232
+    assert qapp.font().pixelSize() == 14
+    assert win.tumpuk.font().pixelSize() == round(14 * 1.2)
+    assert hal_absen.isi.maximumWidth() == round(900 * 1.2)
+    assert win._toast_zoom.text() == "Zoom isi 120%"
+
+    # Ctrl + scroll ke bawah -> 110%
+    _kirim_wheel(-120, ctrl=True)
+    assert win._zoom_persen == 110
+
+    # Pintasan keyboard: Ctrl + + -> 120%, Ctrl + - -> 110%, Ctrl + 0 -> 100%
+    QApplication.sendEvent(hal_absen, QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Plus, Qt.ControlModifier))
+    assert win._zoom_persen == 120
+    QApplication.sendEvent(hal_absen, QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Minus, Qt.ControlModifier))
+    assert win._zoom_persen == 110
+    QApplication.sendEvent(hal_absen, QKeyEvent(QKeyEvent.KeyPress, Qt.Key_0, Qt.ControlModifier))
+    assert win._zoom_persen == 100
+    assert hal_absen.isi.maximumWidth() == 900
+    assert win.tumpuk.font().pixelSize() == 14
+    assert win.tumpuk.styleSheet() == ""
+
+    # Batas clamping 80% .. 160%
+    assert win.atur_zoom(250, tampil_toast=False) == ZOOM_MAKS
+    assert win.atur_zoom(30, tampil_toast=False) == ZOOM_MIN
+
+    # 3. Uji tombol tutup / buka sidebar & pintasan Ctrl+B
+    win.b_tutup_sidebar.click()
+    QApplication.processEvents()
+    assert win.sidebar_tertutup is True
+    assert not win.sisi.isVisibleTo(win)
+    assert win.rel_kiri.isVisibleTo(win)
+
+    win.b_buka_sidebar.click()
+    QApplication.processEvents()
+    assert win.sidebar_tertutup is False
+    assert win.sisi.isVisibleTo(win)
+    assert not win.rel_kiri.isVisibleTo(win)
+
+    QApplication.sendEvent(hal_absen, QKeyEvent(QKeyEvent.KeyPress, Qt.Key_B, Qt.ControlModifier))
+    QApplication.processEvents()
+    assert win.sidebar_tertutup is True
+    assert not win.sisi.isVisibleTo(win)
+
+    # 4. Simpan & muat ulang saat jendela dibuka lagi
+    assert win.atur_zoom(130, tampil_toast=False) == 130
+    win.close()
+    ctx.tutup_semua()
+
+    peng2 = Pengaturan(jalur_peng)
+    assert peng2.zoom_ui == 130
+    assert peng2.sidebar_tutup is True
+    ctx2 = Konteks(peng2)
+    win2 = Jendela(ctx2)
+    win2.show()
+    QApplication.processEvents()
+    assert win2._zoom_persen == 130
+    assert win2.sidebar_tertutup is True
+    assert not win2.sisi.isVisibleTo(win2)
+    assert win2.rel_kiri.isVisibleTo(win2)
+    assert win2.sisi.minimumWidth() == 232
+    win2.atur_zoom(100, tampil_toast=False, simpan=False)
+    win2.close()
+    ctx2.tutup_semua()
+
+
+

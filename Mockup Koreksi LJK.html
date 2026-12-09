@@ -15,6 +15,81 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 table{border-collapse:collapse;width:100%}
 th{text-align:left;font-size:12px;color:#4B5565;font-weight:600;padding:10px 12px;border-bottom:1px solid #E3E8EF;white-space:nowrap}
 td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
+
+#dc-root > div{
+  flex-wrap:nowrap !important;
+  align-items:stretch !important;
+  min-height:100vh !important;
+}
+#dc-root nav{
+  flex:0 0 232px !important;
+  width:232px !important;
+  min-width:232px !important;
+  max-width:232px !important;
+  position:sticky;
+  top:0;
+  height:100vh;
+  overflow-y:auto;
+}
+#dc-root nav > div:first-child{
+  padding-right:34px !important;
+}
+#dc-root main{
+  flex:1 1 auto !important;
+  min-width:0 !important;
+  zoom:var(--zoom-skala, 1);
+}
+html[data-sidebar-tutup="true"] #dc-root nav{
+  display:none !important;
+}
+html[data-sidebar-tutup="true"] #dc-root main{
+  padding-left:calc(68px / var(--zoom-skala, 1)) !important;
+}
+#btn-sidebar{
+  position:fixed;
+  top:22px;
+  left:188px;
+  z-index:9998;
+  width:32px;
+  height:32px;
+  border-radius:8px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.10);
+  color:#E2E8F0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  transition:left .15s ease, background .15s ease, color .15s ease, border-color .15s ease;
+}
+#btn-sidebar:hover{
+  background:rgba(255,255,255,.20);
+  color:#FFFFFF;
+}
+html[data-sidebar-tutup="true"] #btn-sidebar{
+  left:16px;
+  width:36px;
+  height:36px;
+  background:#FFFFFF;
+  color:#0F1B3D;
+  border:1px solid #CBD2DC;
+  box-shadow:0 2px 8px rgba(15,27,61,.10);
+}
+html[data-sidebar-tutup="true"] #btn-sidebar:hover{
+  background:#F1F5F9;
+  border-color:#1D4ED8;
+  color:#1D4ED8;
+}
+#zoom-toast{
+  position:fixed;right:24px;bottom:24px;z-index:9999;
+  background:rgba(15,27,61,.92);color:#fff;
+  padding:8px 16px;border-radius:999px;
+  font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;
+  box-shadow:0 8px 24px rgba(15,27,61,.25);
+  pointer-events:none;opacity:0;transform:translateY(6px);
+  transition:opacity .15s ease,transform .15s ease;
+}
+#zoom-toast.tampil{opacity:1;transform:translateY(0)}
 </style>
 
 </head>
@@ -32,7 +107,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
   <template data-k="for" list="{{ nav }}" as="n" hint-placeholder-count="8">
     <button onClick="{{ n.go }}" aria-expanded="{{ n.expanded }}" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px 10px {{ n.pl }}px; font-size: {{ n.fs }}px; font-weight: 500; min-height: {{ n.mh }}px; background: {{ n.bg }}; color: {{ n.fg }}"><span style="display: flex; align-items: center; gap: 8px"><template data-k="if" value="{{ n.isChild }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 99px; background: currentColor; opacity: .6"></span></template>{{ n.label }}</span><span style="display: flex; align-items: center; gap: 6px"><template data-k="if" value="{{ n.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 700; background: #F59E0B; color: #1F1300; border-radius: 99px; padding: 2px 8px">{{ n.badge }}</span></template><template data-k="if" value="{{ n.isGroup }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="transform: rotate({{ n.rot }}deg); transition: transform .15s"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></template></span></button>
   </template>
-  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.5</span>oleh Andhi, Nurul, Fitri · Tentang</button>
+  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.6</span>oleh Andhi, Nurul, Fitri · Tentang</button>
 </nav>
 
 <main style="flex: 999 1 560px; min-width: 0; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
@@ -378,7 +453,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; align-items: center; gap: 14px">
         <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7" fill="#3B82F6"></rect><circle cx="11" cy="12" r="3" fill="#fff"></circle><circle cx="21" cy="12" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="11" cy="21" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="21" cy="21" r="3" fill="#fff"></circle></svg>
-        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.5 · Aplikasi gratis untuk guru SD</div></div>
+        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.6 · Aplikasi gratis untuk guru SD</div></div>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px">
         <div style="background: #F4F6FA; border-radius: 10px; padding: 14px 16px"><div style="font-size: 12px; font-weight: 700; color: #4B5565; letter-spacing: .04em">DIBUAT OLEH</div><ul style="margin: 8px 0 0; padding-left: 18px; font-size: 15px; line-height: 1.8"><li>Andhi</li><li>Nurul</li><li>Fitri</li></ul></div>
@@ -392,13 +467,13 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <template data-k="if" value="{{ about.inst }}" hint-placeholder-val="{{ false }}">
     <div style="font-size: 14px; color: #4B5565">Pratinjau installer Windows (Inno Setup). Installer Linux menampilkan teks yang sama.</div>
     <div style="background: #fff; border: 1px solid #A9B4CC; border-radius: 8px; box-shadow: 0 10px 30px rgba(15,27,61,.15); overflow: hidden; max-width: 640px">
-      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.5</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
+      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.6</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
       <div style="display: flex; min-height: 300px">
         <div style="width: 160px; flex: none; background: linear-gradient(180deg, #0F1B3D, #1D4ED8); display: flex; align-items: flex-end; padding: 16px; box-sizing: border-box; color: #fff; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px">Asisten Koreksi LJK</div>
         <div style="flex: 1; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.6">
           <template data-k="if" value="{{ about.step1 }}" hint-placeholder-val="{{ true }}">
             <div style="font-size: 17px; font-weight: 700">Selamat datang</div>
-            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.5</b> di komputer Anda.</div>
+            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.6</b> di komputer Anda.</div>
             <div>Dibuat oleh <b>Andhi, Nurul, dan Fitri</b>. Gratis untuk semua guru dan sekolah.</div>
             <div style="color: #4B5565">Tutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.</div>
           </template>
@@ -1242,7 +1317,7 @@ class Component extends DCLogic {
 
     const aTab = S.aboutTab || 'info', iStep = S.instStep || 1;
     const aboutTabs = [['info','Tentang'],['inst','Pratinjau installer']].map(([id, label]) => ({ label, pick: set({ aboutTab: id }), bg: aTab === id ? '#1D4ED8' : '#fff', fg: aTab === id ? '#fff' : '#141A26', border: aTab === id ? '#1D4ED8' : '#CBD2DC' }));
-    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.5) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
+    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.6) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
     const tentangBg = S.screen === 'tentang' ? '#1B2A55' : 'transparent';
     const NAMES = ['Alya Putri','Bima Saputra','Cahya Ramadhan','Dafa Kurniawan','Elsa Fitriani','Fikri Maulana','Gilang Permana','Hana Salsabila','Intan Nuraini','Jaka Prasetyo'];
     const cekMap = { 3: 1, 7: 1, 11: 1, 19: 1 };
@@ -1520,6 +1595,82 @@ class Component extends DCLogic {
   }
 }
 
+</script>
+
+<button id="btn-sidebar" type="button" aria-label="Tutup atau buka sidebar" title="Tutup sidebar (Ctrl+B)"></button>
+<div id="zoom-toast" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  const MIN = 80, MAKS = 160, LANGKAH = 10;
+  const KEY_ZOOM = 'asisten_ljk_zoom_ujicoba';
+  const KEY_SIDE = 'asisten_ljk_sidebar_tutup_ujicoba';
+  const toast = document.getElementById('zoom-toast');
+  const btnSide = document.getElementById('btn-sidebar');
+  let timer = null;
+  let persen = 100;
+  let sidebarTutup = false;
+
+  const IKON_TUTUP = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/><line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" stroke-width="1.4"/><path d="M11 6.2 8.8 8 11 9.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const IKON_BUKA  = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/><line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" stroke-width="1.4"/><path d="M8.8 6.2 11 8 8.8 9.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  try {
+    const tersimpan = parseInt(localStorage.getItem(KEY_ZOOM) || '100', 10);
+    if (!Number.isNaN(tersimpan)) persen = Math.max(MIN, Math.min(MAKS, tersimpan));
+    sidebarTutup = localStorage.getItem(KEY_SIDE) === '1';
+  } catch (_) {}
+
+  function tampilkanToast(teks, durasi) {
+    toast.textContent = teks;
+    toast.classList.add('tampil');
+    clearTimeout(timer);
+    timer = setTimeout(() => toast.classList.remove('tampil'), durasi || 1400);
+  }
+
+  function terapkanSidebar(tutup, tunjukToast) {
+    sidebarTutup = !!tutup;
+    document.documentElement.setAttribute('data-sidebar-tutup', sidebarTutup ? 'true' : 'false');
+    btnSide.innerHTML = sidebarTutup ? IKON_BUKA : IKON_TUTUP;
+    btnSide.title = sidebarTutup ? 'Buka sidebar (Ctrl+B)' : 'Tutup sidebar (Ctrl+B)';
+    btnSide.setAttribute('aria-expanded', sidebarTutup ? 'false' : 'true');
+    try { localStorage.setItem(KEY_SIDE, sidebarTutup ? '1' : '0'); } catch (_) {}
+    if (tunjukToast) tampilkanToast(sidebarTutup ? 'Sidebar disembunyikan (Ctrl+B)' : 'Sidebar ditampilkan', 1200);
+  }
+
+  function terapkanZoom(nilai, tunjukToast) {
+    persen = Math.max(MIN, Math.min(MAKS, Math.round(nilai)));
+    const skala = persen / 100;
+    document.documentElement.style.setProperty('--zoom-skala', String(skala));
+    const main = document.querySelector('#dc-root main');
+    if (main && !(window.CSS && CSS.supports && CSS.supports('zoom', '1.2'))) {
+      main.style.transformOrigin = 'top left';
+      main.style.transform = skala === 1 ? '' : 'scale(' + skala + ')';
+    }
+    try { localStorage.setItem(KEY_ZOOM, String(persen)); } catch (_) {}
+    if (tunjukToast) tampilkanToast('Zoom isi ' + persen + '%', 1400);
+  }
+
+  btnSide.addEventListener('click', function () {
+    terapkanSidebar(!sidebarTutup, false);
+  });
+
+  window.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (e.deltaY < 0) terapkanZoom(persen + LANGKAH, true);
+    else if (e.deltaY > 0) terapkanZoom(persen - LANGKAH, true);
+  }, { passive: false });
+
+  window.addEventListener('keydown', function (e) {
+    if (!e.ctrlKey) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); terapkanZoom(persen + LANGKAH, true); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); terapkanZoom(persen - LANGKAH, true); }
+    else if (e.key === '0') { e.preventDefault(); terapkanZoom(100, true); }
+    else if (e.key === 'b' || e.key === 'B') { e.preventDefault(); terapkanSidebar(!sidebarTutup, true); }
+  });
+
+  terapkanSidebar(sidebarTutup, false);
+  terapkanZoom(persen, false);
+})();
 </script>
 </body>
 </html>

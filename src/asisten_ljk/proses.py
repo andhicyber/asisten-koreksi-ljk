@@ -160,10 +160,27 @@ class Penilai:
             if sus.get("pg") == 15 and sus.get("isian") == 10 and sus.get("uraian") == 5:
                 return u
         return calon[0] if len(calon) == 1 else None
+    def _dalam_scan_masuk(self, path: Path) -> bool:
+        """True bila berkas berada di folder 2_scan_masuk milik suatu mapel (antrean masuk, bukan sumber luar)."""
+        try:
+            p = Path(path).resolve()
+        except OSError:
+            return False
+        if p.parent.name != "2_scan_masuk":
+            return False
+        if (p.parent.parent / "data_ujian.db").is_file():
+            return True
+        try:
+            return self.peng.folder_data.resolve() in p.parents
+        except OSError:
+            return False
+
     def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None,
               absen: set[int] | None = None, cadangan: Ujian | None = None) -> Ringkasan:
         """absen: bila diisi, hanya lembar dengan No. Absen ini yang dinilai; lainnya dilewati (tetap 'baru').
-        cadangan: mapel aktif di UI sebagai pemecah seri bila QR berasal dari komputer lain."""
+        cadangan: mapel aktif di UI sebagai pemecah seri bila QR berasal dari komputer lain.
+        Berkas dari 2_scan_masuk berpindah ke 3_terbaca atau 4_cek_gagal_scan tanpa duplikasi;
+        berkas dari folder sumber luar tidak dihapus dan tidak disalin dobel ke 2_scan_masuk."""
         rk = Ringkasan(berkas=len(berkas))
         calon = [target] if target else [Ujian(f) for f in self.katalog.semua()]
         if cadangan is not None and all(x.ujian_id != cadangan.ujian_id for x in calon) and target is None:
@@ -174,6 +191,7 @@ class Penilai:
         peta_qr_asing: dict[tuple[str, int], tuple[Ujian, int]] = {}
         for i, path in enumerate(berkas):
             path = Path(path)
+            dari_scan_masuk = self._dalam_scan_masuk(path)
             self.laporan(int(5 + 55 * i / max(1, len(berkas))), f"Meluruskan lembar dan membaca QR ({i + 1}/{len(berkas)})...")
             try:
                 sidik = sidik_berkas(path)
@@ -181,13 +199,19 @@ class Penilai:
             except (OSError, ValueError) as e:
                 rk.pesan.append(f"{path.name}: {e}")
                 rk.tidak_dikenali += 1
+                if dari_scan_masuk and path.exists():
+                    tujuan_rusak = (target.folder if target else path.parent.parent) / "4_cek_gagal_scan" / "tidak_terbaca"
+                    tujuan_rusak.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(path), str(_nama_bebas(tujuan_rusak / path.name)))
                 continue
-            sudah_disalin: dict[str, str] = {}
+            ada_dilewati_absen = False
+            diproses_atau_dipindah = False
             for idx, gray in enumerate(gambar_list):
                 rk.halaman += 1
                 sid = f"{sidik[:20]}-{idx}"
                 if any(u.ada_sidik(sid) for u in self._ujian.values()):
                     rk.dobel_berkas += 1
+                    diproses_atau_dipindah = True
                     continue
                 k = baca.kenali(gray)
                 u, versi = None, None
@@ -226,18 +250,19 @@ class Penilai:
                         alasan = f"QR terbaca ({k.qr[0]}), tetapi belum cocok dengan lembar jawab di kelas ini"
                     else:
                         alasan = k.pesan or "QR tidak terbaca"
-                    tujuan = (target.folder / "4_cek_gagal_scan" / "tidak_terbaca") if target else folder_tidak_dikenali
+                    tujuan = (target.folder / "4_cek_gagal_scan" / "tidak_terbaca") if target else (
+                        folder_tidak_dikenali or ((path.parent.parent / "4_cek_gagal_scan" / "tidak_terbaca") if dari_scan_masuk else None)
+                    )
                     if tujuan:
                         tujuan.mkdir(parents=True, exist_ok=True)
                         nama = path.stem + (f"_hal{idx + 1}" if len(gambar_list) > 1 else "") + ".jpg"
                         baca.simpan_jpg(_nama_bebas(tujuan / nama), gray)
+                        diproses_atau_dipindah = True
                     if target:
                         target.tambah_lembar(berkas_asli=path.name, halaman_berkas=idx, sidik=sid,
                                              status="tidak_terbaca",
                                              pelurusan=alasan)
                     continue
-                if u.ujian_id not in sudah_disalin:
-                    sudah_disalin[u.ujian_id] = self._salin_asli(u, path, sidik)
                 L = u.layout(versi)
                 hal = k.hal
                 if k.format_lama:
@@ -256,37 +281,30 @@ class Penilai:
                     info_lurus = f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {ket_qr}"
                 if absen is not None and bacaan.get("no_absen") not in absen:
                     rk.dilewati += 1
+                    ada_dilewati_absen = True
                     continue
                 from .nilai import kekuatan_tanda_guru
 
                 lid = u.tambah_lembar(
-                    berkas_asli=sudah_disalin[u.ujian_id], halaman_berkas=idx, sidik=sid, versi=versi, hal=hal,
+                    berkas_asli=path.name, halaman_berkas=idx, sidik=sid, versi=versi, hal=hal,
                     absen=bacaan.get("no_absen"), absen_status=bacaan.get("absen_status"),
                     bacaan=bacaan, tanda_guru=kekuatan_tanda_guru(bacaan),
                     pelurusan=info_lurus)
                 rel = Path("3_terbaca") / f"lembar_{lid}.jpg"
                 baca.simpan_jpg(u.folder / rel, k.lurus)
                 u.ubah_lembar(lid, berkas_lurus=str(rel))
+                diproses_atau_dipindah = True
                 rk.terbaca += 1
                 rk.per_ujian[str(u.folder)] = rk.per_ujian.get(str(u.folder), 0) + 1
                 tersentuh[u.ujian_id] = u
+            if dari_scan_masuk and diproses_atau_dipindah and not ada_dilewati_absen and path.exists():
+                path.unlink(missing_ok=True)
         for n, u in enumerate(tersentuh.values()):
             self.laporan(62, f"Memasangkan halaman dan memeriksa scan dobel ({u.mapel})...")
             rk.scan_dobel += pisah_scan_dobel(u)
             rapikan_nama(u)
         rk.ujian = list(tersentuh.values())
         return rk
-
-    def _salin_asli(self, u: Ujian, path: Path, sidik: str) -> str:
-        folder = u.folder / "2_scan_masuk"
-        tujuan = folder / path.name
-        if tujuan.exists():
-            if sidik_berkas(tujuan) == sidik:
-                return tujuan.name
-            tujuan = _nama_bebas(tujuan)
-        if path.resolve() != tujuan.resolve():
-            shutil.copy2(path, tujuan)
-        return tujuan.name
 
     # -- AI --
     def baca_ai(self, u: Ujian, klien, absen: set[int] | None = None) -> int:

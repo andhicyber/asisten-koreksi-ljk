@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFormLayout
 from .. import NAMA_APLIKASI, PEMBUAT_ASLI, __version__
 from ..ai import PENYEDIA
 from ..pembaruan import (HasilCekVersi, URL_RILIS, format_ukuran, jalankan_pasang_patch, siapkan_patch_zip)
-from .gaya import Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, tanya, tombol
+from .gaya import (Pesan, baris, buka, chip, info, kartu, kepala_halaman, kolom, label, pasang_pixmap_zoom, tanya,
+                   tombol)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaCekVersi, PekerjaTesAI, PekerjaUnduhPatch
 
@@ -192,9 +193,7 @@ class HalTentang(Halaman):
         nama = ", ".join(PEMBUAT_ASLI[:-1]) + ", dan " + PEMBUAT_ASLI[-1]
         logo = QLabel()
         if (ASET / "ikon.png").exists():
-            pm = QPixmap(str(ASET / "ikon.png")).scaled(104, 104, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            pm.setDevicePixelRatio(2)
-            logo.setPixmap(pm)
+            pasang_pixmap_zoom(logo, QPixmap(str(ASET / "ikon.png")), lebar=52, dpr=2.0)
         logo.setFixedSize(52, 52)
         judul = label(f"<span style='font-family:\"{FONT_JUDUL}\";font-size:24px;font-weight:700'>{NAMA_APLIKASI}"
                       f"</span><br><span style='color:#4B5565'>Versi {__version__} · Aplikasi gratis untuk guru SD"

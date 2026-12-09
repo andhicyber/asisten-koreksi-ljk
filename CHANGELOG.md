@@ -1,5 +1,15 @@
 # Catatan perubahan
 
+## 1.0.6 (2026-12-09)
+- Tambah fitur **Zoom area isi (`80%–160%`)** secara *real-time* menggunakan `Ctrl + scroll tetikus` (serta pintasan
+  `Ctrl + +`, `Ctrl + -`, dan `Ctrl + 0` untuk reset ke `100%`) tanpa memengaruhi ukuran menu samping (*sidebar*),
+  lengkap dengan indikator singkat di pojok kanan bawah dan penyimpanan otomatis.
+- Tambah tombol **tutup/buka sidebar** (di pojok kanan atas sidebar saat terbuka, berpindah rapi ke pojok kiri atas
+  saat tertutup, serta pintasan `Ctrl + B`) dan statusnya tersimpan otomatis.
+- Perbaikan alur berkas scan tanpa duplikasi: berkas yang diproses dari `2_scan_masuk` kini berpindah ke `3_terbaca`
+  atau `4_cek_gagal_scan/tidak_terbaca` (termasuk PDF multi-halaman yang dihapus dari `2_scan_masuk` setelah seluruh
+  halamannya selesai diproses), dan berkas dari folder sumber luar tetap utuh tanpa disalin dobel ke `2_scan_masuk`.
+
 ## 1.0.5 (2026-12-09)
 - Perbaikan pelurusan LJK format 4-sudut saat tepi bawah kertas terpotong miring: mendeteksi kotak sudut atas/bawah
   yang terpotong sebagian dan merekonstruksi pusat aslinya, serta memakai transformasi kesebangunan (skala seragam)

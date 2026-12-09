@@ -9,7 +9,7 @@ from ..data import Ujian, kunci_nama_mapel
 from ..lembar import buat_lembar, normalisasi_bagian, normalisasi_susunan, rencana_halaman
 from ..nilai import bobot_kunci, bobot_otomatis, kunci_lengkap, skor_maks
 from .gaya import (AlurLayout, BarisPil, EditorBagianSoal, Pesan, angka, baris, buka, chip, kartu, kartu_judul,
-                   kepala_halaman, kolom, label, pemisah, pixmap_dari, tombol, tanya)
+                   kepala_halaman, kolom, label, pasang_pixmap_zoom, pemisah, pixmap_dari, tombol, tanya)
 from .hal_dasar import Halaman
 
 BARU = "__baru__"
@@ -210,7 +210,7 @@ class HalLembar(Halaman):
             for i in range(len(doc)):
                 g = doc[i].render(scale=0.41, grayscale=True).to_numpy()
                 l = QLabel()
-                l.setPixmap(pixmap_dari(g))
+                pasang_pixmap_zoom(l, pixmap_dari(g))
                 l.setStyleSheet("background: white; border: none;")
                 from PySide6.QtWidgets import QGraphicsDropShadowEffect
                 from PySide6.QtGui import QColor

@@ -15,8 +15,8 @@ from .. import baca
 from ..excel import potongan_soal
 from ..nilai import hitung
 from ..proses import rapikan_nama
-from .gaya import (BarisPil, NavKasus, Pesan, angka, baris, buka, chip, kartu, kepala_halaman, label, pemisah,
-                   pixmap_dari, tombol)
+from .gaya import (BarisPil, NavKasus, Pesan, angka, baris, buka, chip, kartu, kepala_halaman, label,
+                   pasang_pixmap_zoom, pemisah, pixmap_dari, tombol)
 from .hal_dasar import Halaman
 
 
@@ -72,7 +72,7 @@ def _gambar_label(img, lebar):
     if img is None:
         lb.setText("(gambar tidak ditemukan)")
     else:
-        lb.setPixmap(pixmap_dari(img, lebar))
+        pasang_pixmap_zoom(lb, pixmap_dari(img), lebar=lebar)
     lb.setStyleSheet("background:white; border:1px solid #CBD2DC;")
     return lb
 

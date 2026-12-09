@@ -1,9 +1,11 @@
 """Gaya tampilan (mengikuti mockup) dan komponen kecil yang dipakai ulang."""
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QLayout, QMessageBox, QPushButton,
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -14,25 +16,94 @@ GARIS = "#E3E8EF"
 TEKS = "#141A26"
 TEKS2 = "#4B5565"
 
+ZOOM_MIN = 80
+ZOOM_MAKS = 160
+ZOOM_LANGKAH = 10
+ZOOM_BAWAAN = 100
+_ZOOM_PERSEN = ZOOM_BAWAAN
+_FONT_TERPASANG = False
+_RE_PX = re.compile(r"(-?\d+(?:\.\d+)?)px\b")
+_RE_HTML_FS = re.compile(r"(font-size\s*:\s*)(\d+(?:\.\d+)?)px\b", re.IGNORECASE)
+
 from ..lembar import ASET as _ASET
 
 PANAH = (_ASET / "panah_bawah.png").as_posix()
 FONT_JUDUL = "Space Grotesk"
 
 
-def pasang_font(app) -> None:
+def zoom_persen() -> int:
+    return _ZOOM_PERSEN
+
+
+def skala_zoom() -> float:
+    return _ZOOM_PERSEN / 100.0
+
+
+def atur_zoom_persen(persen: int) -> int:
+    global _ZOOM_PERSEN
+    _ZOOM_PERSEN = max(ZOOM_MIN, min(ZOOM_MAKS, int(round(persen))))
+    return _ZOOM_PERSEN
+
+
+def skalakan_qss(qss: str, skala: float) -> str:
+    """Skalakan seluruh nilai `...px` di dalam stylesheet QSS secara proporsional."""
+    if not qss or abs(skala - 1.0) < 1e-6:
+        return qss
+
+    def _ganti(m: re.Match) -> str:
+        val = float(m.group(1))
+        if val == 0:
+            return "0px"
+        if 0 < val <= 1.0:
+            return "2px" if skala >= 1.4 else "1px"
+        if 1.0 < val <= 1.5:
+            bulat = max(1.0, round(val * skala * 2) / 2)
+            return f"{bulat:g}px"
+        n = round(val * skala)
+        return f"{max(1, n) if val > 0 else min(-1, n)}px"
+
+    return _RE_PX.sub(_ganti, qss)
+
+
+def ikon_sidebar(tutup: bool, warna: str = "#E2E8F0") -> QIcon:
+    """Ikon panel tutup/buka sidebar (sama dengan ikon SVG di mockup, HiDPI 2x)."""
+    pm = QPixmap(32, 32)
+    pm.setDevicePixelRatio(2.0)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(QColor(warna), 1.4)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.drawRoundedRect(1.5, 2.5, 13.0, 11.0, 2.0, 2.0)
+    p.drawLine(6, 3, 6, 13)
+    if tutup:
+        p.drawLine(11, 6, 9, 8)
+        p.drawLine(9, 8, 11, 10)
+    else:
+        p.drawLine(9, 6, 11, 8)
+        p.drawLine(11, 8, 9, 10)
+    p.end()
+    return QIcon(pm)
+
+
+def pasang_font(app, skala: float = 1.0) -> None:
     """Pasang font mockup (Inter untuk teks, Space Grotesk untuk judul) dari folder aset.
 
     Font ikut dibawa aplikasi agar tampilan sama di Windows dan Linux walau font itu tidak terpasang."""
+    global _FONT_TERPASANG
     from PySide6.QtGui import QFont, QFontDatabase
 
-    for nama in ("Inter-Regular.otf", "Inter-Medium.otf", "Inter-SemiBold.otf", "Inter-Bold.otf",
-                 "SpaceGrotesk-Medium.ttf", "SpaceGrotesk-Bold.ttf"):
-        f = _ASET / nama
-        if f.exists():
-            QFontDatabase.addApplicationFont(str(f))
+    if not _FONT_TERPASANG:
+        for nama in ("Inter-Regular.otf", "Inter-Medium.otf", "Inter-SemiBold.otf", "Inter-Bold.otf",
+                     "SpaceGrotesk-Medium.ttf", "SpaceGrotesk-Bold.ttf"):
+            f = _ASET / nama
+            if f.exists():
+                QFontDatabase.addApplicationFont(str(f))
+        _FONT_TERPASANG = True
     font = QFont("Inter")
-    font.setPixelSize(14)
+    font.setPixelSize(max(10, round(14 * skala)))
     font.setHintingPreference(QFont.PreferNoHinting)
     app.setFont(font)
 
@@ -406,6 +477,181 @@ def pixmap_dari(gambar: np.ndarray, lebar: int | None = None) -> QPixmap:
     return pm
 
 
+def _terapkan_pixmap_zoom(lb: QLabel, skala: float) -> None:
+    pm_penuh = getattr(lb, "_zoom_pm_penuh", None)
+    if pm_penuh is None or pm_penuh.isNull():
+        return
+    lebar = getattr(lb, "_zoom_pm_lebar", None)
+    tinggi = getattr(lb, "_zoom_pm_tinggi", None)
+    dpr = float(getattr(lb, "_zoom_pm_dpr", 1.0) or 1.0)
+    if tinggi:
+        target_h = max(1, round(tinggi * skala * dpr))
+        pm = pm_penuh.scaledToHeight(target_h, Qt.SmoothTransformation)
+    else:
+        w_asli = pm_penuh.width() / dpr
+        w_100 = min(w_asli, lebar) if lebar else w_asli
+        target_w = max(1, round(w_100 * skala * dpr))
+        if target_w == pm_penuh.width() and abs(dpr - 1.0) < 1e-6:
+            pm = pm_penuh
+        else:
+            pm = pm_penuh.scaledToWidth(target_w, Qt.SmoothTransformation)
+    if abs(dpr - 1.0) > 1e-6:
+        pm.setDevicePixelRatio(dpr)
+    lb.setPixmap(pm)
+
+
+def pasang_pixmap_zoom(lb: QLabel, pm_penuh: QPixmap, lebar: int | None = None,
+                       tinggi: int | None = None, dpr: float = 1.0) -> None:
+    """Pasang pixmap ke QLabel sambil menyimpan sumber aslinya agar tetap tajam saat zoom isi berubah."""
+    lb._zoom_pm_penuh = pm_penuh
+    lb._zoom_pm_lebar = lebar
+    lb._zoom_pm_tinggi = tinggi
+    lb._zoom_pm_dpr = dpr
+    _terapkan_pixmap_zoom(lb, skala_zoom())
+
+
+def _skalakan_html_fs(teks: str, skala: float) -> str:
+    if abs(skala - 1.0) < 1e-6:
+        return teks
+
+    def _g(m: re.Match) -> str:
+        val = float(m.group(2))
+        return f"{m.group(1)}{max(8, round(val * skala))}px"
+
+    return _RE_HTML_FS.sub(_g, teks)
+
+
+def _skalakan_layout(lay: QLayout | None, skala: float) -> None:
+    if lay is None:
+        return
+    skala_lama = getattr(lay, "_zoom_skala", None)
+    if skala_lama is None or abs(skala_lama - skala) > 1e-6:
+        asal = getattr(lay, "_zoom_lay_asal", None)
+        if asal is None:
+            m = lay.contentsMargins()
+            asal = (m.left(), m.top(), m.right(), m.bottom(), lay.spacing())
+            lay._zoom_lay_asal = asal
+        l, t, r, b, sp = asal
+        lay.setContentsMargins(
+            round(l * skala) if l > 0 else l,
+            round(t * skala) if t > 0 else t,
+            round(r * skala) if r > 0 else r,
+            round(b * skala) if b > 0 else b,
+        )
+        if sp >= 0:
+            lay.setSpacing(max(1, round(sp * skala)) if sp > 0 else 0)
+        if isinstance(lay, AlurLayout):
+            j_asal = getattr(lay, "_zoom_jarak_asal", None)
+            if j_asal is None:
+                j_asal = lay._jarak
+                lay._zoom_jarak_asal = j_asal
+            lay._jarak = max(1, round(j_asal * skala)) if j_asal > 0 else 0
+        lay._zoom_skala = skala
+        lay.invalidate()
+    for i in range(lay.count()):
+        it = lay.itemAt(i)
+        if it is not None and it.layout() is not None:
+            _skalakan_layout(it.layout(), skala)
+
+
+def skalakan_pohon(akar: QWidget, skala: float) -> None:
+    """Skalakan ukuran widget, stylesheet inline, layout, tabel, dan gambar di dalam area isi (`akar`)."""
+    from PySide6.QtWidgets import QHeaderView, QMainWindow, QScrollBar, QTableWidget
+
+    QWIDGETSIZE_MAX = 16777215
+    daftar = [akar, *akar.findChildren(QWidget)]
+    for w in daftar:
+        nama = w.objectName()
+        if nama.startswith("qt_") or nama == "toastZoom" or isinstance(w, (QScrollBar, QHeaderView)):
+            continue
+        _skalakan_layout(w.layout(), skala)
+        skala_lama = getattr(w, "_zoom_skala", None)
+        if skala_lama is not None and abs(skala_lama - skala) < 1e-6 and not isinstance(w, QTableWidget):
+            continue
+
+        # 1. Stylesheet inline yang memiliki satuan px
+        qss_kini = w.styleSheet()
+        if qss_kini and "px" in qss_kini and w is not akar:
+            terpasang = getattr(w, "_zoom_qss_terpasang", None)
+            if qss_kini != terpasang:
+                w._zoom_qss_asal = qss_kini
+            asal_qss = getattr(w, "_zoom_qss_asal", qss_kini)
+            baru_qss = skalakan_qss(asal_qss, skala)
+            w._zoom_qss_terpasang = baru_qss
+            if qss_kini != baru_qss:
+                w.setStyleSheet(baru_qss)
+
+        # 2. Label dengan inline HTML font-size:...px atau pixmap terdaftar
+        if isinstance(w, QLabel):
+            teks = w.text()
+            if teks and "<" in teks and "font-size" in teks.lower() and "px" in teks.lower():
+                t_terpasang = getattr(w, "_zoom_teks_terpasang", None)
+                if teks != t_terpasang:
+                    w._zoom_teks_asal = teks
+                asal_teks = getattr(w, "_zoom_teks_asal", teks)
+                baru_teks = _skalakan_html_fs(asal_teks, skala)
+                w._zoom_teks_terpasang = baru_teks
+                if teks != baru_teks:
+                    w.setText(baru_teks)
+            if getattr(w, "_zoom_pm_penuh", None) is not None:
+                _terapkan_pixmap_zoom(w, skala)
+
+        # 3. Tabel: tinggi baris, kolom tetap, dan tinggi otomatis tabel
+        if isinstance(w, QTableWidget):
+            vh = w.verticalHeader()
+            row_asal = getattr(w, "_zoom_row_h", None)
+            if row_asal is None:
+                row_asal = vh.defaultSectionSize()
+                w._zoom_row_h = row_asal
+            if row_asal > 0:
+                vh.setDefaultSectionSize(max(24, round(row_asal * skala)))
+            hh = w.horizontalHeader()
+            col_asal = getattr(w, "_zoom_col_w", None)
+            if col_asal is None:
+                col_asal = {}
+                for c in range(w.columnCount()):
+                    if hh.sectionResizeMode(c) == QHeaderView.Fixed:
+                        col_asal[c] = w.columnWidth(c)
+                w._zoom_col_w = col_asal
+            for c, cw in col_asal.items():
+                if c < w.columnCount() and cw > 0:
+                    w.setColumnWidth(c, max(20, round(cw * skala)))
+            if getattr(w, "_zoom_pakai_tinggi_otomatis", False):
+                isi_tinggi_tabel(w, getattr(w, "_zoom_maks_tabel", None))
+        elif w is not akar and not isinstance(w, QMainWindow) and not getattr(w, "_zoom_lewat_batas", False):
+            # 4. Ukuran minimum/maksimum eksplisit (setFixedWidth, setMaximumWidth, setMinimumHeight, dll.)
+            batas = getattr(w, "_zoom_batas", None)
+            if batas is None:
+                mw, xw = w.minimumWidth(), w.maximumWidth()
+                mh, xh = w.minimumHeight(), w.maximumHeight()
+                garis_tipis = isinstance(w, QFrame) and mh == 1 and xh == 1
+                batas = {}
+                if mw > 0:
+                    batas["mw"] = mw
+                if xw < QWIDGETSIZE_MAX:
+                    batas["xw"] = xw
+                if not garis_tipis:
+                    if mh > 0:
+                        batas["mh"] = mh
+                    if xh < QWIDGETSIZE_MAX:
+                        batas["xh"] = xh
+                w._zoom_batas = batas
+            if "mw" in batas:
+                w.setMinimumWidth(max(1, round(batas["mw"] * skala)))
+            if "xw" in batas:
+                w.setMaximumWidth(max(1, round(batas["xw"] * skala)))
+            if "mh" in batas:
+                w.setMinimumHeight(max(1, round(batas["mh"] * skala)))
+            if "xh" in batas:
+                w.setMaximumHeight(max(1, round(batas["xh"] * skala)))
+
+        if isinstance(w, KartuPilih) and w.ket.width() > 0:
+            w.ket.setMinimumHeight(w.ket.heightForWidth(w.ket.width()))
+
+        w._zoom_skala = skala
+        w.updateGeometry()
+
+
 def buka(path) -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
@@ -501,6 +747,7 @@ class KartuPilih(QFrame):
         self.ket = QLabel(ket)
         self.ket.setWordWrap(True)
         self.ket.setStyleSheet(f"color:{TEKS2}; font-size:13px; background:transparent;")
+        self.ket._zoom_lewat_batas = True
         v.addWidget(self.judul)
         v.addWidget(self.ket)
         self.aktif = False
@@ -849,10 +1096,13 @@ def tabel_bersih(judul: list[str]):
 
 def isi_tinggi_tabel(t, maks: int | None = None):
     """Tinggi tabel mengikuti jumlah baris (tanpa gulir di dalam kartu)."""
-    h = t.horizontalHeader().height() + sum(t.rowHeight(r) for r in range(t.rowCount())) + 4
+    t._zoom_pakai_tinggi_otomatis = True
+    t._zoom_maks_tabel = maks
+    s = skala_zoom()
+    h = t.horizontalHeader().height() + sum(t.rowHeight(r) for r in range(t.rowCount())) + max(4, round(4 * s))
     if maks:
-        h = min(h, maks)
-    t.setFixedHeight(max(h, 60))
+        h = min(h, max(60, round(maks * s)))
+    t.setFixedHeight(max(h, max(48, round(60 * s))))
 
 
 def kolom(judul: str, w: QWidget, ket: str | None = None) -> QWidget:

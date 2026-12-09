@@ -109,7 +109,7 @@ class Pengaturan:
     def __init__(self, path: Path | None = None):
         self.path = path or (folder_konfigurasi() / "pengaturan.json")
         self.data = {"identitas": dict(IDENTITAS_KOSONG), "ai": json.loads(json.dumps(AI_KOSONG)),
-                     "folder_data": "", "mapel_terakhir": ""}
+                     "folder_data": "", "mapel_terakhir": "", "zoom_ui": 100, "sidebar_tutup": False}
         if self.path.exists():
             try:
                 simpanan = json.loads(self.path.read_text(encoding="utf-8"))
@@ -134,6 +134,26 @@ class Pengaturan:
     @property
     def ai(self) -> dict:
         return self.data["ai"]
+
+    @property
+    def zoom_ui(self) -> int:
+        try:
+            v = int(round(float(self.data.get("zoom_ui", 100))))
+        except (TypeError, ValueError):
+            v = 100
+        return max(80, min(160, v))
+
+    @zoom_ui.setter
+    def zoom_ui(self, persen: int) -> None:
+        self.data["zoom_ui"] = max(80, min(160, int(round(persen))))
+
+    @property
+    def sidebar_tutup(self) -> bool:
+        return bool(self.data.get("sidebar_tutup", False))
+
+    @sidebar_tutup.setter
+    def sidebar_tutup(self, tutup: bool) -> None:
+        self.data["sidebar_tutup"] = bool(tutup)
 
     @property
     def folder_data(self) -> Path:
@@ -178,7 +198,7 @@ def siapkan_folder_utama(peng: Pengaturan) -> Path:
             "Setiap ujian punya folder <Tahun Pelajaran Semester - Asesmen>/Kelas <x>/<Mapel>/\n"
             "  data_ujian.db       kunci, nilai, dan semua keputusan guru\n"
             "  1_lembar_jawab      PDF lembar jawab untuk dicetak + layout\n"
-            "  2_scan_masuk        file asli dari scanner (tidak pernah diubah)\n"
+            "  2_scan_masuk        antrean scan baru (berpindah ke 3_terbaca / 4_cek_gagal_scan saat dinilai)\n"
             "  3_terbaca           lembar yang sudah diluruskan, dinamai menurut No. Absen\n"
             "  4_cek_gagal_scan    lembar kembar, salah jawaban, atau tidak terbaca\n"
             "  5_rekap             Rekap Excel (selalu dibuat ulang dari data_ujian.db)\n\n"

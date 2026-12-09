@@ -13,7 +13,7 @@ from ..baca import EKSTENSI
 from ..excel import buat_rekap, nama_berkas_rekap, potongan_soal
 from ..nilai import MODE, hitung
 from .gaya import (BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
-                   label, pixmap_dari, tabel_bersih, tanya, tombol, TabGaris)
+                   label, pasang_pixmap_zoom, pixmap_dari, tabel_bersih, tanya, tombol, TabGaris)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaNilai
 
@@ -639,8 +639,7 @@ class HalRekap(Halaman):
             pot = self._potongan(u, it)
             if pot is not None:
                 g = QLabel()
-                pm = pixmap_dari(pot)
-                g.setPixmap(pm.scaledToHeight(40, Qt.SmoothTransformation))
+                pasang_pixmap_zoom(g, pixmap_dari(pot), tinggi=40)
                 g.setToolTip(it.alasan)
                 t.setCellWidget(r, 2, baris(g))
             else:

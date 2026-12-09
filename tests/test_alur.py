@@ -226,3 +226,76 @@ def test_reset_penilaian_batalkan_awal_dan_jaga_kunci_lembar(lingkungan):
     assert imp2.terbaca == 2 and imp2.dobel_berkas == 0
     assert hitung(u).siswa[5].skor["total"] == pytest.approx(100)
     p.tutup()
+
+
+def test_berkas_berpindah_tanpa_duplikasi(lingkungan, tmp_path):
+    """Berkas dari 2_scan_masuk berpindah tanpa duplikasi; sumber luar tetap utuh dan tidak disalin ke 2_scan_masuk."""
+    import shutil
+    import numpy as np
+    from PIL import Image
+    from asisten_ljk import baca
+
+    peng, u, scan_luar = lingkungan
+    scan_masuk = u.folder / "2_scan_masuk"
+    terbaca = u.folder / "3_terbaca"
+    tidak_terbaca = u.folder / "4_cek_gagal_scan" / "tidak_terbaca"
+    p = Penilai(peng)
+
+    # 1. File dari folder sumber luar: tetap utuh di sumber luar, TIDAK diduplikasi ke 2_scan_masuk
+    berkas_luar = scan_siswa(u, isi_benar(1), scan_luar, "luar1", seed=31)
+    rk1 = p.impor(berkas_luar)
+    assert rk1.terbaca == 2
+    assert all(f.exists() for f in berkas_luar)
+    assert list(scan_masuk.iterdir()) == []
+    assert len(list(terbaca.glob("*.jpg"))) == 2
+
+    # 2. JPG langsung di 2_scan_masuk: berpindah ke 3_terbaca, 2_scan_masuk kosong
+    berkas_masuk = scan_siswa(u, isi_benar(2), scan_masuk, "masuk2", seed=32)
+    salinan_dobel = tmp_path / "salinan_dobel.jpg"
+    shutil.copy2(berkas_masuk[0], salinan_dobel)
+    rk2 = p.impor(berkas_masuk)
+    assert rk2.terbaca == 2
+    assert list(scan_masuk.iterdir()) == []
+    assert len(list(terbaca.glob("*.jpg"))) == 4
+
+    # 3. PDF multi-halaman di 2_scan_masuk: semua halaman masuk 3_terbaca, PDF dihapus dari 2_scan_masuk
+    tmp_s3 = tmp_path / "tmp_s3"
+    tmp_s3.mkdir()
+    jpg_s3 = scan_siswa(u, isi_benar(3), tmp_s3, "s3", seed=33)
+    pdf_masuk = scan_masuk / "s3_gabung.pdf"
+    imgs = [Image.open(f).convert("RGB") for f in jpg_s3]
+    imgs[0].save(pdf_masuk, save_all=True, append_images=imgs[1:])
+    for im in imgs:
+        im.close()
+    rk3 = p.impor([pdf_masuk])
+    assert rk3.terbaca == 2
+    assert not pdf_masuk.exists()
+    assert list(scan_masuk.iterdir()) == []
+    assert len(list(terbaca.glob("*.jpg"))) == 6
+
+    # 4. Gambar gagal dibaca & berkas rusak di 2_scan_masuk: pindah ke 4_cek_gagal_scan/tidak_terbaca
+    polos = scan_masuk / "kertas_kosong.jpg"
+    baca.simpan_jpg(polos, np.full((600, 420), 255, dtype=np.uint8))
+    rusak = scan_masuk / "rusak.jpg"
+    rusak.write_bytes(b"bukan gambar valid")
+    rk4 = p.impor([polos, rusak])
+    assert rk4.tidak_dikenali == 2
+    assert list(scan_masuk.iterdir()) == []
+    assert len(list(tidak_terbaca.iterdir())) == 2
+
+    # 5. Berkas duplikat (sidik sama) ditaruh lagi ke 2_scan_masuk: dihitung dobel_berkas & dibersihkan
+    dobel_di_masuk = scan_masuk / "masuk2_hal1_ulang.jpg"
+    shutil.copy2(salinan_dobel, dobel_di_masuk)
+    rk5 = p.impor([dobel_di_masuk])
+    assert rk5.dobel_berkas == 1
+    assert list(scan_masuk.iterdir()) == []
+
+    # 6. Filter absen tertentu: lembar yang dinilai pindah, yang dilewati tetap menunggu di 2_scan_masuk
+    b4 = scan_siswa(u, isi_benar(4), scan_masuk, "s4", seed=34, halaman=(1,))
+    b5 = scan_siswa(u, isi_benar(5), scan_masuk, "s5", seed=35, halaman=(1,))
+    rk6 = p.impor(b4 + b5, absen={4})
+    assert rk6.terbaca == 1 and rk6.dilewati == 1
+    assert not b4[0].exists()
+    assert b5[0].exists()
+    p.tutup()
+
