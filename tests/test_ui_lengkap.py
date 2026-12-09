@@ -399,6 +399,10 @@ def test_seluruh_13_halaman_dan_interaksi_mockup(qapp, tmp_path):
     xl = buat_rekap(u_cur, ctx.nama_siswa())
     wb = openpyxl.load_workbook(xl)
     assert {"Rekap", "Detail jawaban", "Analisis soal", "Pengaturan", "Perlu dicek", "Catatan validasi"} <= set(wb.sheetnames)
+    # Rumus skor PG wajib peka huruf besar/kecil (FIND): huruf kecil = jawaban ragu yang diputuskan salah.
+    rumus_pg = [c.value for row in list(wb["Detail jawaban"].iter_rows()) + list(wb["Analisis soal"].iter_rows())
+                for c in row if isinstance(c.value, str) and "SUMPRODUCT" in c.value]
+    assert rumus_pg and all("FIND(" in f and "SEARCH(" not in f for f in rumus_pg)
 
     # 12. Pengaturan AI: cek ganti penyedia, dropdown model Gemini, validasi API key kosong, simpan lokal
     win.ke("ai")

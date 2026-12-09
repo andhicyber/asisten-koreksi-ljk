@@ -141,7 +141,8 @@ def buat_rekap(u, nama_siswa: dict[int, str], tujuan: Path | None = None) -> Pat
                     c.font = MERAH_TEKS
             rng = f"{kol(c_pg0)}{r}:{kol(c_pg1)}{r}"
             krng = f"{kol(c_pg0)}$5:{kol(c_pg1)}$5"
-            wd.cell(r, c_spg, f'=SUMPRODUCT(({rng}<>"")*({rng}<>"-")*ISNUMBER(SEARCH({rng},{krng})))*Pengaturan!$B$4'
+            # FIND (peka huruf besar/kecil): huruf kecil = jawaban ragu yang diputuskan salah, tidak boleh cocok kunci.
+            wd.cell(r, c_spg, f'=SUMPRODUCT(({rng}<>"")*({rng}<>"-")*ISNUMBER(FIND({rng},{krng})))*Pengaturan!$B$4'
                     if no["pg"] else 0)
             if not mode_pg:
                 for j, n in enumerate(no["isian"]):
@@ -240,7 +241,7 @@ def buat_rekap(u, nama_siswa: dict[int, str], tujuan: Path | None = None) -> Pat
         wa.cell(rr, 1, n)
         wa.cell(rr, 2, "PG")
         wa.cell(rr, 3, f"='Detail jawaban'!{cl}5")
-        wa.cell(rr, 4, f"=SUMPRODUCT(('Detail jawaban'!{cl}$6:{cl}${akhir}<>\"\")*ISNUMBER(SEARCH('Detail jawaban'!{cl}$6:{cl}${akhir},'Detail jawaban'!{cl}$5)))")
+        wa.cell(rr, 4, f"=SUMPRODUCT(('Detail jawaban'!{cl}$6:{cl}${akhir}<>\"\")*ISNUMBER(FIND('Detail jawaban'!{cl}$6:{cl}${akhir},'Detail jawaban'!{cl}$5)))")
         wa.cell(rr, 5, f"=IFERROR(D{rr}/COUNTIF('Detail jawaban'!{cl}$6:{cl}${akhir},\"?*\"),0)")
         rr += 1
     if not mode_pg:

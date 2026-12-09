@@ -7,6 +7,8 @@
   (nama mapel bisa diubah) sebelum 1 klik **Buat Semua Lembar Jawab & Simpan Kunci**. Nama mapel sinonim yang kembar
   ditolak agar lembar jawab tidak saling menimpa.
 - Tambah sinonim mapel `B Sund` → Bahasa Sunda.
+- Perbaiki rumus skor PG di Excel (*Detail jawaban* & *Analisis soal*): jawaban ragu (mis. silang ganda) yang
+  diputuskan guru **salah** kini tidak lagi ikut terhitung benar, sehingga nilai di Excel sama dengan nilai di aplikasi.
 
 ## 1.0.6 (2026-12-09)
 - Tambah fitur **Zoom area isi (`80%–160%`)** secara *real-time* menggunakan `Ctrl + scroll tetikus` (serta pintasan
