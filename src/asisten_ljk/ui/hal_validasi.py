@@ -268,7 +268,9 @@ class HalPeriksa(_DasarValidasi):
         kiri = QVBoxLayout()
         kiri.setSpacing(4)
         kiri.addWidget(label("<b>Kunci / rubrik</b>", "kecil"))
-        kiri.addWidget(label(it.kunci_jawab or "(kunci kosong)"))
+        l_kunci = label(it.kunci_jawab or "(kunci kosong)")
+        l_kunci.setTextFormat(Qt.PlainText)
+        kiri.addWidget(l_kunci)
         if it.teks:
             kiri.addWidget(label(f"<span style='color:#4B5565'>Dibaca: {it.teks}</span>", "kecil"))
         kanan = QVBoxLayout()

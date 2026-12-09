@@ -1,5 +1,10 @@
 # Catatan perubahan
 
+## 1.0.3 (2026-12-09)
+- Perbaikan menu **Periksa jawaban**: kunci jawaban Isian dan rubrik/pedoman Uraian kini selalu tampil pada mode
+  **PG + koreksi guru** (sebelumnya tampil `(kunci kosong)` meski kunci sudah disimpan), serta karakter `<`/`>`
+  pada kunci Matematika ditampilkan aman sebagai teks polos.
+
 ## 1.0.2 (2026-12-09)
 - Perbaikan pemasangan patch (`[WinError 2] The system cannot find the file specified`): kini mencari jalur absolut
   `powershell.exe` / `pwsh.exe` tanpa bergantung pada variabel `PATH`, otomatis jatuh ke cadangan skrip `cmd.exe`

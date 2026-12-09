@@ -166,3 +166,29 @@ def test_qr_lintas_komputer_cocok_dengan_mapel_identik_dan_pesan_qr_asing(tmp_pa
     assert imp_c.qr_asing == {id_asing: 1}
     pen_c.tutup()
     u_beda.tutup()
+
+
+def test_periksa_jawaban_tampilkan_kunci_isian_dan_rubrik_uraian_mode_manual(lingkungan):
+    peng, u, scan = lingkungan
+    # Lengkapi kunci PG, isian, dan rubrik uraian
+    kunci_awal = u.kunci()
+    kunci_awal["isian"]["21"] = "Bhineka Tunggal Ika / Bhinneka Tunggal Ika"
+    kunci_awal["uraian"]["31"] = "Menyebutkan minimal 2 contoh pengamalan sila ke-3 (skor 2)"
+    u.simpan_kunci(kunci_awal)
+
+    # Buat 1 siswa mode manual dengan: PG 1 ganda, Isian 21 kosong tanpa coretan, Uraian 31 tanpa tanda nilai
+    isi = isi_benar(8)
+    isi.pg[1] = "AB"
+    isi.isian.pop(21, None)
+    isi.skor_guru.pop(31, None)
+    berkas = scan_siswa(u, isi, scan, "s8", seed=15)
+
+    p = Penilai(peng)
+    imp = p.impor(berkas)
+    assert imp.terbaca == 2
+    rk = hitung(u)
+    peta = {(it.jenis, it.nomor): it.kunci_jawab for it in rk.cek}
+    assert peta.get(("pg", 1)) == KUNCI[0]
+    assert peta.get(("isian", 21)) == "Bhineka Tunggal Ika / Bhinneka Tunggal Ika"
+    assert peta.get(("uraian", 31)) == "Menyebutkan minimal 2 contoh pengamalan sila ke-3 (skor 2)"
+    p.tutup()

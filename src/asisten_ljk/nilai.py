@@ -201,8 +201,12 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
 
     def antre(jenis, no, alasan, usulan, opsi, teks="", kunci_jawab="", sumber=""):
         l = asal.get((jenis, no))
+        kj = (kunci_jawab or "").strip()
+        if not kj:
+            raw_k = kunci.get(jenis, {}).get(str(no)) or ""
+            kj = raw_k.upper().strip() if jenis == "pg" else str(raw_k).strip()
         rk.cek.append(ItemCek(f"{absen}:{jenis}:{no}", absen, jenis, no, l["id"] if l else 0,
-                              alasan, usulan, opsi, teks, kunci_jawab, sumber))
+                              alasan, usulan, opsi, teks, kj, sumber))
         hs.cek += 1
 
     # -- PG --
@@ -259,6 +263,7 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
             skor_isian += hs.isian[no]["nilai"]
             continue
         nilai, sumber, teks = None, "kode", ""
+        kunci_is = str(kunci.get("isian", {}).get(str(no)) or "").strip()
         if mode == "manual":
             if hs.tanpa_koreksi:
                 hs.isian[no] = {"nilai": None, "sumber": "menunggu validasi"}
@@ -271,22 +276,24 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
                 if cek_semua:
                     usul = 0 if st == "dicoret" else (1 if tulis else 0)
                     if d is None:
-                        antre("isian", no, "ada koreksi guru yang tidak terbaca", usul, [0, 1], sumber="kode")
+                        antre("isian", no, "ada koreksi guru yang tidak terbaca", usul, [0, 1],
+                              kunci_jawab=kunci_is, sumber="kode")
                     nilai = usul
                 elif st == "dicoret":
                     nilai = 0
                 elif st == "ragu":
                     if d is None:
-                        antre("isian", no, "coretan nomor tipis, mungkin dicoret guru", 0, [0, 1], sumber="kode")
+                        antre("isian", no, "coretan nomor tipis, mungkin dicoret guru", 0, [0, 1],
+                              kunci_jawab=kunci_is, sumber="kode")
                     nilai = 0
                 elif tulis:
                     nilai = 1
                 else:
                     if d is None:
-                        antre("isian", no, "kotak kosong dan nomor tidak dicoret", 0, [0, 1], sumber="kode")
+                        antre("isian", no, "kotak kosong dan nomor tidak dicoret", 0, [0, 1],
+                              kunci_jawab=kunci_is, sumber="kode")
                     nilai = 0
         else:  # semua (AI)
-            kunci_is = kunci.get("isian", {}).get(str(no), "")
             if not baca.ada_tulisan(v.get("tulisan", 0)):
                 nilai, sumber = 0, "kosong"
             else:
@@ -321,6 +328,7 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
             skor_uraian += hs.uraian[no]["level"]
             continue
         level, sumber, teks = None, "kode", ""
+        pedoman = str(kunci.get("uraian", {}).get(str(no)) or "").strip()
         if mode == "manual":
             if hs.tanpa_koreksi:
                 hs.uraian[no] = {"level": None, "sumber": "menunggu validasi"}
@@ -333,7 +341,8 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
                 if cek_semua:
                     usul = 0 if st == "dicoret" else (int(pilih) if pilih else None)
                     if d is None:
-                        antre("uraian", no, "ada koreksi guru yang tidak terbaca", usul, [0, 1, 2], sumber="kode")
+                        antre("uraian", no, "ada koreksi guru yang tidak terbaca", usul, [0, 1, 2],
+                              kunci_jawab=pedoman, sumber="kode")
                     level = usul
                 elif st == "dicoret" and st_k == "kosong":
                     level = 0
@@ -342,17 +351,16 @@ def _nilai_siswa(u, rk: Rekap, absen, halaman, kunci, keputusan, validasi, nomor
                 elif st_k == "kosong" and st == "tidak":
                     if d is None:
                         antre("uraian", no, "belum dinilai guru (tanpa silang 1/2 dan tanpa coretan)", None,
-                              [0, 1, 2], sumber="-")
+                              [0, 1, 2], kunci_jawab=pedoman, sumber="-")
                     level = None
                 else:
                     alasan = ("nomor dicoret tetapi kotak nilai juga disilang" if st == "dicoret"
                               else "tanda guru tidak jelas")
                     usul = int(pilih) if pilih and st != "dicoret" else 0
                     if d is None:
-                        antre("uraian", no, alasan, usul, [0, 1, 2], sumber="kode")
+                        antre("uraian", no, alasan, usul, [0, 1, 2], kunci_jawab=pedoman, sumber="kode")
                     level = usul
         else:  # semua (AI)
-            pedoman = kunci.get("uraian", {}).get(str(no), "")
             if not baca.ada_tulisan(v.get("tulisan", 0)):
                 level, sumber = 0, "kosong"
             else:
