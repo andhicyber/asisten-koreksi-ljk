@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGr
 
 from ..ai import PENYEDIA
 from ..baca import EKSTENSI
-from ..excel import buat_rekap, nama_berkas_rekap, potongan_soal
+from ..excel import buat_rekap, buat_rekap_semua, data_semua_mapel, nama_berkas_rekap, potongan_soal
 from ..nilai import MODE, hitung
 from .gaya import (buang_widget, BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
                    label, pasang_pixmap_zoom, pixmap_dari, tabel_bersih, tanya, tombol, TabGaris)
@@ -425,6 +425,8 @@ class HalNilai(Halaman):
 
 # ---------------------------------------------------------------------------
 class HalRekap(Halaman):
+    SEMUA = "__semua_mapel__"
+
     def __init__(self, ctx):
         super().__init__(ctx)
         self.kepala = kepala_halaman("Rekap & Excel", "", [tombol("Buka rekap Excel", self.excel, "utama"),
@@ -435,7 +437,8 @@ class HalRekap(Halaman):
         self.v.addWidget(self.pil)
         self.pil_mode = BarisPil("segmen")
         self.pil_mode.dipilih.connect(self._ganti_mode)
-        self.v.addWidget(baris(label("Jalur:", "labelKolom", wrap=False), self.pil_mode))
+        self.baris_mode = baris(label("Jalur:", "labelKolom", wrap=False), self.pil_mode)
+        self.v.addWidget(self.baris_mode)
         self.pesan = Pesan()
         self.v.addWidget(self.pesan)
         self.tab = TabGaris()
@@ -457,19 +460,33 @@ class HalRekap(Halaman):
             wl.addStretch(1)
             self.tab.addTab(w, judul)
         self.v.addWidget(self.tab)
+        self.t_semua = tabel_bersih([])
+        self.kartu_semua = kartu(self.t_semua, margin=8)
+        self.kartu_semua.hide()
+        self.v.addWidget(self.kartu_semua)
         self.v.addWidget(label("Excel dibuat ulang dari data_ujian.db setiap kali dibuka. Keputusan guru disimpan di "
                                "aplikasi (menu Butuh Validasi), bukan di Excel.", "kecil"))
         self.v.addStretch(1)
         self.mapel = None
 
     def segarkan(self):
-        m = self.ctx.mapel_sah()
-        self.pil.isi([(x, self.ctx.ujian(x).mapel) for x in self.ctx.daftar_mapel()], m)
+        daftar = self.ctx.daftar_mapel()
+        pilihan = [(x, self.ctx.ujian(x).mapel) for x in daftar]
+        if pilihan:
+            pilihan.append((self.SEMUA, "Semua mapel"))
+        m = self.SEMUA if (self.mapel == self.SEMUA and pilihan) else self.ctx.mapel_sah()
+        self.pil.isi(pilihan, m)
         self._pilih(m)
 
     def _pilih(self, m):
         self.mapel = m
         self.pesan.sembunyi()
+        if m == self.SEMUA:
+            self._isi_semua()
+            return
+        self.baris_mode.show()
+        self.tab.show()
+        self.kartu_semua.hide()
         u = self.ctx.ujian(m) if m else None
         if not u:
             for t in (self.t_rekap, self.t_detail, self.t_cek):
@@ -685,7 +702,59 @@ class HalRekap(Halaman):
         self.ctx.mulai_periksa = i
         self.ke.emit("periksa")
 
+    def _isi_semua(self):
+        self.baris_mode.hide()
+        self.tab.hide()
+        self.kartu_semua.show()
+        daftar = [u for x in self.ctx.daftar_mapel() if (u := self.ctx.ujian(x)) is not None]
+        d = data_semua_mapel(daftar, self.ctx.nama_siswa())
+        t = self.t_semua
+        header = ["No.", "Nama Siswa", *d["mapel"], "Rata-rata", "Jumlah"]
+        t.setColumnCount(len(header))
+        t.setHorizontalHeaderLabels(header)
+        t.setRowCount(len(d["baris"]))
+        c_rata = 2 + len(d["mapel"])
+        c_jml = c_rata + 1
+        for r, b in enumerate(d["baris"]):
+            self._sel(t, r, 0, f"{b['absen']:02d}")
+            self._sel(t, r, 1, b["nama"])
+            for i, (v, cat) in enumerate(zip(b["nilai"], b["catatan"])):
+                c = 2 + i
+                self._sel(t, r, c, angka(v) if v is not None else "–", tengah=True)
+                if cat:
+                    t.item(r, c).setToolTip(cat)
+            valid = [v for v in b["nilai"] if v is not None]
+            if valid:
+                jml = sum(valid)
+                rata = round(jml / len(valid), 2)
+                t_rata, t_jml = angka(rata), angka(jml)
+            else:
+                t_rata, t_jml = "–", "–"
+            self._sel(t, r, c_rata, t_rata, tebal=True, tengah=True)
+            self._sel(t, r, c_jml, t_jml, tebal=True, tengah=True)
+        hh = t.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.Stretch)
+        isi_tinggi_tabel(t)
+        self.kepala.sub.setText("Nilai total semua mapel per siswa · Rata-rata dan Jumlah dihitung dari mapel yang sudah dinilai.")
+        self.kepala.sub.setVisible(True)
+
     def excel(self):
+        if self.mapel == self.SEMUA:
+            daftar = [u for x in self.ctx.daftar_mapel() if (u := self.ctx.ujian(x)) is not None]
+            if not daftar:
+                self.pesan.tampil("Belum ada mapel.", "awas")
+                return
+            folder_kelas = daftar[0].folder.parent
+            kelas = self.ctx.peng.identitas.get("kelas", "")
+            try:
+                p = buat_rekap_semua(daftar, self.ctx.nama_siswa(), folder_kelas, kelas=kelas)
+            except Exception as e:  # noqa: BLE001
+                galat(self, "Excel gagal dibuat", str(e))
+                return
+            self.pesan.tampil(f"Rekap disimpan: {p}")
+            buka(p)
+            return
         u = self.ctx.ujian(self.mapel)
         if not u:
             return
@@ -698,6 +767,11 @@ class HalRekap(Halaman):
         buka(p)
 
     def folder(self):
+        if self.mapel == self.SEMUA:
+            daftar = [u for x in self.ctx.daftar_mapel() if (u := self.ctx.ujian(x)) is not None]
+            if daftar:
+                buka(daftar[0].folder.parent)
+            return
         u = self.ctx.ujian(self.mapel)
         if u:
             buka(u.folder / "5_rekap")

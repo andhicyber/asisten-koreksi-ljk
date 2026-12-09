@@ -319,6 +319,98 @@ def buat_rekap(u, nama_siswa: dict[int, str], tujuan: Path | None = None) -> Pat
     return tujuan
 
 
+def data_semua_mapel(daftar_ujian: list, nama_siswa: dict[int, str]) -> dict:
+    """Kumpulkan nilai total per siswa untuk setiap mapel.
+    Hasil: {"mapel": [nama mapel...], "baris": [{"absen": int, "nama": str, "nilai": [float|None per mapel],
+            "catatan": [str per mapel]}...]}"""
+    hasil_ujian = []
+    semua_absen = set(nama_siswa)
+    for u in daftar_ujian:
+        try:
+            rk = hitung(u)
+            semua_absen.update(rk.siswa)
+            hasil_ujian.append((rk, ""))
+        except Exception as e:  # noqa: BLE001
+            hasil_ujian.append((None, str(e)))
+
+    baris = []
+    for absen in sorted(semua_absen):
+        nilai = []
+        catatan = []
+        for rk, galat_u in hasil_ujian:
+            if rk is None:
+                nilai.append(None)
+                catatan.append(galat_u)
+            else:
+                hs = rk.siswa.get(absen)
+                if hs is not None:
+                    nilai.append(hs.skor.get("total"))
+                    catatan.append("; ".join(hs.catatan))
+                else:
+                    nilai.append(None)
+                    catatan.append("")
+        baris.append({
+            "absen": absen,
+            "nama": nama_siswa.get(absen, ""),
+            "nilai": nilai,
+            "catatan": catatan,
+        })
+    return {"mapel": [u.mapel for u in daftar_ujian], "baris": baris}
+
+
+def buat_rekap_semua(daftar_ujian: list, nama_siswa: dict[int, str], folder_kelas: Path, kelas: str = "",
+                     tujuan: Path | None = None) -> Path:
+    d = data_semua_mapel(daftar_ujian, nama_siswa)
+    mapel = d["mapel"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Semua mapel"
+    _judul(ws, "A1", f"Rekap nilai semua mapel · Kelas {kelas}")
+    ws["A2"] = "Nilai = total skor tiap mapel. Sel kosong = belum dinilai. Rata-rata dan Jumlah memakai rumus Excel."
+
+    judul = ["No.", "Nama Siswa", *mapel, "Rata-rata", "Jumlah"]
+    _kepala_tabel(ws, 4, judul)
+    n_mapel = len(mapel)
+    c_rata = 2 + n_mapel + 1
+    c_jml = 2 + n_mapel + 2
+    kol_akhir = kol(2 + n_mapel) if n_mapel else None
+
+    for idx, b in enumerate(d["baris"], start=5):
+        ws.cell(idx, 1, b["absen"])
+        ws.cell(idx, 2, b["nama"])
+        for j, (v, cat) in enumerate(zip(b["nilai"], b["catatan"]), start=3):
+            c = ws.cell(idx, j, v)
+            c.alignment = TENGAH
+            if cat:
+                c.comment = Comment(cat, NAMA_APLIKASI)
+        if kol_akhir:
+            rng = f"C{idx}:{kol_akhir}{idx}"
+            c_r = ws.cell(idx, c_rata, f'=IF(COUNT({rng})=0,"",ROUND(AVERAGE({rng}),2))')
+            c_j = ws.cell(idx, c_jml, f"=SUM({rng})")
+        else:
+            c_r = ws.cell(idx, c_rata, "")
+            c_j = ws.cell(idx, c_jml, "")
+        c_r.alignment = TENGAH
+        c_j.alignment = TENGAH
+        for col in range(1, c_jml + 1):
+            ws.cell(idx, col).border = GARIS
+
+    ws.column_dimensions["A"].width = 6
+    ws.column_dimensions["B"].width = 32
+    for j in range(3, 3 + n_mapel):
+        ws.column_dimensions[kol(j)].width = 14
+    ws.column_dimensions[kol(c_rata)].width = 12
+    ws.column_dimensions[kol(c_jml)].width = 12
+    ws.freeze_panes = "C5"
+
+    kls = aman(kelas).replace(" ", "") if kelas else ""
+    nama_file = f"Rekap_SemuaMapel_{kls}.xlsx" if kls else "Rekap_SemuaMapel.xlsx"
+    tujuan = tujuan or (folder_kelas / nama_file)
+    tujuan.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(tujuan)
+    return tujuan
+
+
 def _potongan_item(u, item, cache):
     if not item.lembar_id:
         return None

@@ -1,6 +1,8 @@
 # Catatan perubahan
 
 ## 1.0.8 (belum dirilis)
+- Tambah pilihan **"Semua mapel"** di menu **Rekap & Excel**: menampilkan tabel nilai total seluruh mata pelajaran
+  per siswa lengkap dengan Rata-rata dan Jumlah, serta ekspor ke file Excel (`Rekap_SemuaMapel_*.xlsx`) memakai rumus.
 - Perbaiki aplikasi tertutup sendiri (access violation di Qt) di layar Butuh Validasi, mis. sesudah *Pindahkan*
   atau *Lanjut ke kasus berikutnya* pada *Pilih lembar kembar*: tampilan kini dibangun ulang sesudah klik selesai
   diproses, dan widget lama dibuang lewat `buang_widget` yang menahan rujukannya sampai Qt menghapusnya.
