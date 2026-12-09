@@ -4,6 +4,9 @@
 - Perbaiki analisis soal tanpa AI: soal bernomor 1 atau 11 yang kalimatnya diawali kata judul bagian
   (mis. *"11. Isilah titik-titik ..."*, *"1. Lengkapilah kalimat ..."*) kini ikut terhitung, tidak lagi dianggap
   judul bagian. Judul *"II."* yang terbaca OCR sebagai *"11."* tetap dikenali sebagai judul.
+- Perbaiki deteksi scan dobel pada lembar LJK 4-sudut lama (tanpa templat PDF): bagian cetakan yang sama di semua
+  lembar halaman tersebut (median piksel) kini dikurangi terlebih dahulu sebelum menghitung korelasi, sehingga lembar
+  dua siswa berbeda di halaman yang minim tulisan tidak lagi keliru disingkirkan sebagai scan dobel.
 
 ## 1.0.7 (2026-12-09)
 - Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk

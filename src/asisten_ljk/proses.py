@@ -377,27 +377,76 @@ def _korelasi(a: np.ndarray, b: np.ndarray) -> float:
     return float((a * b).sum() / d) if d else 0.0
 
 
+def _latar_cetakan(peta: list[np.ndarray]) -> np.ndarray | None:
+    """Median piksel dari peta tinta lembar versi 0 satu halaman (bagian cetakan yang sama di semua lembar).
+    None bila kurang dari 3 peta, atau tidak ada >= 3 peta dengan shape yang sama."""
+    if len(peta) < 3:
+        return None
+    kelompok: dict[tuple[int, ...], list[np.ndarray]] = {}
+    for p in peta:
+        kelompok.setdefault(p.shape, []).append(p)
+    peta_terpilih = max(kelompok.values(), key=len)
+    if len(peta_terpilih) < 3:
+        return None
+    return np.median(np.stack(peta_terpilih), axis=0).astype(np.float32)
+
+
 def pisah_scan_dobel(u: Ujian) -> int:
     """Kertas yang sama dipindai dua kali: simpan satu, pindahkan sisanya.
 
     Mode manual: simpan lembar dengan tanda guru terbanyak (sesudah dikoreksi).
     Mode lain: simpan lembar terbaru. Kertas berbeda tetap kembar untuk guru.
     """
+    aktif = u.lembar("aktif")
     kelompok: dict[tuple, list[dict]] = {}
-    for l in u.lembar("aktif"):
+    for l in aktif:
         a = u.absen_lembar(l)
         if a is not None:
             kelompok.setdefault((a, l["hal"]), []).append(l)
-    dipindah = 0
+
+    peta_cache: dict[int, np.ndarray | None] = {}
     tmpl_cache: dict = {}
+
+    def ambil_peta(l: dict) -> np.ndarray | None:
+        lid = l["id"]
+        if lid not in peta_cache:
+            peta_cache[lid] = _peta_tinta(u, l, tmpl_cache)
+        return peta_cache[lid]
+
+    hal_butuh_latar = {
+        hal
+        for (_, hal), daftar in kelompok.items()
+        if len(daftar) >= 2 and sum(1 for l in daftar if l["versi"] == 0) >= 2
+    }
+    latar: dict[int, np.ndarray | None] = {}
+    for hal in hal_butuh_latar:
+        peta_hal = []
+        for l in aktif:
+            if l["versi"] == 0 and l["hal"] == hal:
+                p = ambil_peta(l)
+                if p is not None:
+                    peta_hal.append(p)
+        latar[hal] = _latar_cetakan(peta_hal)
+
+    dipindah = 0
     for (absen, hal), daftar in kelompok.items():
         if len(daftar) < 2:
             continue
-        peta = {l["id"]: _peta_tinta(u, l, tmpl_cache) for l in daftar}
+        peta = {l["id"]: ambil_peta(l) for l in daftar}
         if any(p is None for p in peta.values()):
             continue
+        if any(l["versi"] == 0 for l in daftar):
+            latar_hal = latar.get(hal)
+            if latar_hal is None or any(p.shape != latar_hal.shape for p in peta.values()):
+                continue
+            peta_banding = {
+                l["id"]: (np.clip(peta[l["id"]] - latar_hal, 0, None) if l["versi"] == 0 else peta[l["id"]])
+                for l in daftar
+            }
+        else:
+            peta_banding = peta
         ids = [l["id"] for l in daftar]
-        sama = all(_korelasi(peta[ids[0]], peta[j]) >= 0.80 for j in ids[1:])
+        sama = all(_korelasi(peta_banding[ids[0]], peta_banding[j]) >= 0.80 for j in ids[1:])
         if not sama:
             continue
         if u.mode == "manual":
