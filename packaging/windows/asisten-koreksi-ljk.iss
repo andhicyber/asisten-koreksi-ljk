@@ -3,7 +3,7 @@
 
 #define NamaApp "Asisten Koreksi LJK"
 #ifndef Versi
-  #define Versi "1.0.4"
+  #define Versi "1.0.5"
 #endif
 #define Pembuat "Andhi, Nurul, Fitri"
 #define ExeApp "AsistenKoreksiLJK.exe"

@@ -807,5 +807,74 @@ def test_cegah_duplikat_sinonim_mapel(tmp_path):
     u2.tutup()
 
 
+def test_format_empat_sudut_tepi_bawah_terpotong_tidak_geser_pg():
+    """Saat tepi bawah LJK 4-sudut terpotong (BL kepotong setengah & BR hilang, atau keduanya hilang),
+    pelurusan tetap presisi tanpa melencengkan baris PG."""
+    import io
+    import cv2
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode import qr as rl_qr
+    from reportlab.graphics.shapes import Drawing
+    from asisten_ljk import baca, sintetis
+    from asisten_ljk.lembar import H, W
+
+    sus = {"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}
+    lay = baca.layout_empat_sudut(sus)
+    l_h1 = lay["halaman"]["1"]
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(W, H))
+    c.setFillColorRGB(0, 0, 0)
+    for cx, cy in ((20.0, 17.0), (W - 20.0, 17.0), (W - 20.0, H - 17.0), (20.0, H - 17.0)):
+        c.rect(cx - 7.0, H - cy - 7.0, 14.0, 14.0, fill=1, stroke=0)
+    w_qr = rl_qr.QrCodeWidget("ASAS-INDONESIA-K3|KOSONG|1")
+    b_qr = w_qr.getBounds()
+    sz = 64.0
+    dw = Drawing(sz, sz, transform=[sz / (b_qr[2] - b_qr[0]), 0, 0, sz / (b_qr[3] - b_qr[1]), 0, 0])
+    dw.add(w_qr)
+    renderPDF.draw(dw, c, 522.0 - sz / 2.0, H - 62.7 - sz / 2.0)
+    c.save()
+
+    dasar = sintetis.render_pdf(buf.getvalue(), int(72 * baca.SKALA))[0]
+    h, w = dasar.shape[:2]
+    s = w / W
+    jwb = {i: "ABCD"[(i * 3) % 4] for i in range(1, 21)}
+    for bag, val_d in (("puluhan", "0"), ("satuan", "8")):
+        for d, rect in l_h1["absen"][bag].items():
+            cx, cy = int(round((rect[0] + rect[2] / 2) * s)), int(round((rect[1] + rect[2] / 2) * s))
+            rad = int(round(rect[2] * 0.45 * s))
+            cv2.circle(dasar, (cx, cy), rad, 0, 2)
+            if d == val_d:
+                cv2.circle(dasar, (cx, cy), int(rad * 0.78), 25, -1)
+    for no_s, kotak in l_h1["pg"].items():
+        for h_opt, rect in kotak.items():
+            cx, cy = int(round((rect[0] + rect[2] / 2) * s)), int(round((rect[1] + rect[2] / 2) * s))
+            rad = int(round(rect[2] * 0.45 * s))
+            cv2.circle(dasar, (cx, cy), rad, 0, 2)
+            if jwb[int(no_s)] == h_opt:
+                cv2.circle(dasar, (cx, cy), int(rad * 0.78), 25, -1)
+
+    # Putar 2.2 derajat agar menyerupai kertas miring pemindai
+    M_rot = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), 2.2, 0.96)
+    miring = cv2.warpAffine(dasar, M_rot, (w, h), borderValue=255)
+
+    # Kasus 1: BL terpotong setengah di tepi bawah & BR hilang sama sekali
+    kasus1 = miring.copy()
+    kasus1[int(h * 0.90):, int(w * 0.80):] = 255
+    # Kasus 2: Kedua sudut bawah (BL & BR) hilang sama sekali -> hanya TL + TR + QR
+    kasus2 = miring.copy()
+    kasus2[int(h * 0.88):, :] = 255
+
+    for label_k, g_uji in (("BL_terpotong_BR_hilang", kasus1), ("hanya_TL_TR", kasus2)):
+        k = baca.kenali(g_uji)
+        assert k.berhasil and k.format_lama, f"Gagal kenali pada {label_k}"
+        res = baca.baca_isi_halaman_lama(k.lurus, l_h1, "ABCD")
+        assert res["no_absen"] == 8 and res["absen_status"] == "ok", (label_k, res["no_absen"], res["absen_status"])
+        for no_i in range(1, 21):
+            assert res["pg"][str(no_i)]["jawab"] == jwb[no_i], (label_k, no_i, res["pg"][str(no_i)])
+            assert res["pg"][str(no_i)]["status"] == "ok", (label_k, no_i, res["pg"][str(no_i)])
+
+
+
 
 

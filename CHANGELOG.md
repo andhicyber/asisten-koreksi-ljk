@@ -1,5 +1,10 @@
 # Catatan perubahan
 
+## 1.0.5 (2026-12-09)
+- Perbaikan pelurusan LJK format 4-sudut saat tepi bawah kertas terpotong miring: mendeteksi kotak sudut atas/bawah
+  yang terpotong sebagian dan merekonstruksi pusat aslinya, serta memakai transformasi kesebangunan (skala seragam)
+  bila hanya tersisa 2 sudut agar baris bulatan PG tidak bergeser.
+
 ## 1.0.4 (2026-12-09)
 - Pencegahan duplikat sinonim mata pelajaran: **Upload soal** dan **Buat lembar jawab** kini mengenali sinonim umum
   (seperti `B. Indonesia` / `Bahasa Indonesia`, `PPKn` / `Pancasila`, `B. Sunda` / `Bahasa Sunda`, `MTK` / `Matematika`,

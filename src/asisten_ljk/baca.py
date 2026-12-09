@@ -554,7 +554,7 @@ def urai_qr_lama(teks: str) -> tuple[str, int] | None:
 
 
 def _cari_empat_sudut(gray: np.ndarray, qr_pusat: np.ndarray | None = None) -> dict[str, np.ndarray]:
-    """Cari 4 kotak hitam pekat di sudut kertas (mengabaikan pola kotak QR)."""
+    """Cari 4 kotak hitam pekat di sudut kertas (mengabaikan pola kotak QR; tahan tepi atas/bawah terpotong)."""
     h, w = gray.shape
     pad = 12
     g = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
@@ -566,31 +566,43 @@ def _cari_empat_sudut(gray: np.ndarray, qr_pusat: np.ndarray | None = None) -> d
     for c in contours:
         x, y, cw, ch = cv2.boundingRect(c)
         area = cv2.contourArea(c)
-        if cw < w * 0.012 or cw > w * 0.045 or ch < h * 0.008 or ch > h * 0.035:
+        di_tepi_atas = y <= pad + 4
+        di_tepi_bawah = (y + ch) >= (pad + h - 18)
+        di_tepi_vert = di_tepi_atas or di_tepi_bawah
+        min_ch = h * (0.005 if di_tepi_vert else 0.008)
+        if cw < w * 0.012 or cw > w * 0.045 or ch < min_ch or ch > h * 0.035:
             continue
         rasio_sisi = cw / float(ch)
         isi = area / float(cw * ch)
-        # Kotak sudut atas yang sedikit terpotong tepi pemindai punya isi lebih rendah.
-        min_isi = 0.50 if y <= pad + 4 else 0.72
-        if not (0.60 <= rasio_sisi <= 1.65) or isi < min_isi:
+        # Kotak sudut atas/bawah yang sedikit terpotong tepi pemindai lebih pipih dan isinya lebih rendah.
+        min_isi = 0.50 if di_tepi_vert else 0.72
+        maks_rasio = 2.60 if di_tepi_vert else 1.65
+        if not (0.60 <= rasio_sisi <= maks_rasio) or isi < min_isi:
             continue
         # Harus gelap di bagian tengah (tahan cetakan/fotokopi pucat, beda dari pola QR).
         ix0, iy0 = x + cw // 4, y + ch // 4
         ix1, iy1 = x + (3 * cw) // 4, y + (3 * ch) // 4
         if g[iy0:iy1, ix0:ix1].mean() > kertas * 0.65:
             continue
-        cx, cy = (x - pad) + cw / 2.0, (y - pad) + ch / 2.0
+        cx = (x - pad) + cw / 2.0
+        # Bila terpotong di tepi atas/bawah, rekonstruksi pusat Y dari sisi yang masih utuh memakai lebar kotak (cw).
+        if di_tepi_atas and ch < cw * 0.85:
+            cy = (y - pad) + ch - cw / 2.0
+        elif di_tepi_bawah and ch < cw * 0.85:
+            cy = (y - pad) + cw / 2.0
+        else:
+            cy = (y - pad) + ch / 2.0
         # Abaikan kotak penanda sudut di dalam QR kanan atas.
         if qr_pusat is not None and math.hypot(cx - float(qr_pusat[0]), cy - float(qr_pusat[1])) < w * 0.08:
             continue
         tag = None
-        if cx < w * 0.08 and cy < h * 0.07:
+        if cx < w * 0.09 and cy < h * 0.08:
             tag = "TL"
-        elif cx > w * 0.92 and cy < h * 0.07:
+        elif cx > w * 0.91 and cy < h * 0.08:
             tag = "TR"
-        elif cx < w * 0.08 and cy > h * 0.91:
+        elif cx < w * 0.09 and cy > h * 0.90:
             tag = "BL"
-        elif cx > w * 0.92 and cy > h * 0.91:
+        elif cx > w * 0.91 and cy > h * 0.90:
             tag = "BR"
         if tag is not None:
             sudut_xy = {"TL": (0.0, 0.0), "TR": (float(w), 0.0), "BL": (0.0, float(h)), "BR": (float(w), float(h))}[tag]
@@ -660,16 +672,30 @@ def luruskan_empat_sudut(gray: np.ndarray) -> Kenal:
         return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=4, galat_pt=0.0,
                      format_lama=True, qr_mentah=qr_teks)
 
-    if len(kunci_sudut) < 3 and "QR" in sudut:
-        kunci_sudut.append("QR")
-    if len(kunci_sudut) >= 3:
-        k3 = kunci_sudut[:3]
-        src = np.array([sudut[k] for k in k3], dtype=np.float32)
-        dst = np.array([_DST_LAMA_PT[k] * SKALA for k in k3], dtype=np.float32)
+    # Jika ada 3 sudut kertas asli (rentang vertikal & horizontal lebar), pakai affine selama skalanya seragam.
+    if len(kunci_sudut) == 3:
+        src = np.array([sudut[k] for k in kunci_sudut], dtype=np.float32)
+        dst = np.array([_DST_LAMA_PT[k] * SKALA for k in kunci_sudut], dtype=np.float32)
         A = cv2.getAffineTransform(src, dst)
-        lurus = cv2.warpAffine(gray, A, (lebar, tinggi), flags=cv2.INTER_LINEAR, borderValue=255)
-        return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=len(k3), galat_pt=0.0,
-                     format_lama=True, qr_mentah=qr_teks)
+        sx = math.hypot(A[0, 0], A[1, 0])
+        sy = math.hypot(A[0, 1], A[1, 1])
+        cos_a = abs(A[0, 0] * A[0, 1] + A[1, 0] * A[1, 1]) / max(1e-6, sx * sy)
+        if 0.96 <= (sy / max(1e-6, sx)) <= 1.04 and cos_a < 0.04:
+            lurus = cv2.warpAffine(gray, A, (lebar, tinggi), flags=cv2.INTER_LINEAR, borderValue=255)
+            return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=3, galat_pt=0.0,
+                         format_lama=True, qr_mentah=qr_teks)
+
+    # Jika hanya 2 sudut kertas yang tersisa (mis. TL+TR karena tepi bawah terpotong) atau affine tidak wajar,
+    # gunakan transformasi kesebangunan (rotasi + skala seragam + geser) dari sudut-sudut kertas asli
+    # agar tidak terjadi amplifikasi galat vertikal dari titik QR yang terlalu dekat dengan tepi atas.
+    if len(kunci_sudut) >= 2:
+        src2 = np.array([sudut[k] for k in kunci_sudut], dtype=np.float32)
+        dst2 = np.array([_DST_LAMA_PT[k] * SKALA for k in kunci_sudut], dtype=np.float32)
+        A, _ = cv2.estimateAffinePartial2D(src2, dst2)
+        if A is not None:
+            lurus = cv2.warpAffine(gray, A, (lebar, tinggi), flags=cv2.INTER_LINEAR, borderValue=255)
+            return Kenal(True, hal=hal, lurus=lurus, jumlah_penanda=len(kunci_sudut), galat_pt=0.0,
+                         format_lama=True, qr_mentah=qr_teks)
     return Kenal(False, jumlah_penanda=len(kunci_sudut), pesan="Penanda sudut tidak cukup untuk meluruskan lembar")
 
 
