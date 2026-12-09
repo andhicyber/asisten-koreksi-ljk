@@ -9,11 +9,13 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QHBoxLayout, QHeaderVi
 
 from ..ai import PENYEDIA
 from ..lembar import normalisasi_bagian, rencana_halaman
-from ..soal import HasilSoal, sesuaikan_hasil_soal, terapkan_hasil_soal
+from ..data import kunci_nama_mapel
+from ..soal import (HasilSoal, kelompokkan_folder_soal, pilih_nama_mapel, sesuaikan_hasil_soal,
+                    terapkan_hasil_soal)
 from .gaya import (EditorBagianSoal, Pesan, baris, buka, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
                    label, tabel_bersih, tombol)
 from .hal_dasar import Halaman
-from .pekerja import PekerjaAnalisisSoal
+from .pekerja import PekerjaAnalisisBanyakSoal, PekerjaAnalisisSoal
 
 
 class HalSoal(Halaman):
@@ -31,8 +33,12 @@ class HalSoal(Halaman):
         self.berkas: list[Path] = []
         self.hasil: HasilSoal | None = None
         self.pdf_terakhir: Path | None = None
-        self._pekerja: PekerjaAnalisisSoal | None = None
+        self._pekerja: PekerjaAnalisisSoal | PekerjaAnalisisBanyakSoal | None = None
         self._isi_ulang = False
+        # Mode banyak mapel: [(nama folder mapel, [berkas soal])] dan hasil analisisnya
+        self.kelompok: list[tuple[str, list[Path]]] = []
+        self.hasil_banyak: list[dict] = []
+        self.e_mapel_banyak: list[QLineEdit | None] = []
 
         # --- Kartu 1: Pilih & analisis berkas soal ---
         k1 = QVBoxLayout()
@@ -53,12 +59,16 @@ class HalSoal(Halaman):
         self.b_kosong.hide()
         k1.addWidget(baris(
             tombol("+ Pilih file soal...", self.pilih_berkas),
+            tombol("+ Pilih folder banyak mapel...", self.pilih_folder_banyak),
             self.b_kosong,
             jarak=8,
         ))
         k1.addWidget(label(
             "Format yang didukung: <b>PDF</b> (teks atau hasil scan), <b>Word (.docx)</b>, <b>teks (.txt)</b>, "
-            "dan <b>gambar</b> (JPG, PNG, WEBP). Bisa pilih beberapa halaman sekaligus.",
+            "dan <b>gambar</b> (JPG, PNG, WEBP). Bisa pilih beberapa halaman sekaligus. "
+            "<b>Banyak mapel sekaligus:</b> pilih folder yang berisi 1 subfolder per mapel "
+            "(mis. <i>4. B Indo</i>, <i>7. Matematika</i>); folder <i>Soal</i>/<i>Scan Soal</i> di dalamnya "
+            "dipakai otomatis dan folder jawaban dilewati.",
             "kecil",
         ))
 
@@ -155,6 +165,33 @@ class HalSoal(Halaman):
         self.kartu_hasil.hide()
         self.v.addWidget(self.kartu_hasil)
 
+        # --- Kartu 2b: Ringkasan hasil analisis banyak mapel ---
+        kb = QVBoxLayout()
+        kb.setSpacing(14)
+        kb.addWidget(label(
+            "Periksa nama mapel dan susunan soal tiap mapel. Nama mapel bisa diubah langsung di tabel; susunan "
+            "dan kunci tetap bisa diubah per mapel di menu <b>Buat lembar jawab</b> dan <b>Kunci jawaban</b>.",
+            "kecil",
+        ))
+        self.tabel_banyak = tabel_bersih(["NAMA MAPEL", "BERKAS", "SUSUNAN SOAL", "KUNCI", "STATUS"])
+        hb = self.tabel_banyak.horizontalHeader()
+        hb.setSectionResizeMode(0, QHeaderView.Fixed)
+        hb.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hb.setSectionResizeMode(2, QHeaderView.Stretch)
+        hb.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        hb.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.tabel_banyak.setColumnWidth(0, 200)
+        self.tabel_banyak.verticalHeader().setDefaultSectionSize(48)
+        kb.addWidget(self.tabel_banyak)
+        self.pesan_banyak = Pesan()
+        kb.addWidget(self.pesan_banyak)
+        self.b_simpan_banyak = tombol("Buat Semua Lembar Jawab & Simpan Kunci", self.simpan_banyak, "utama")
+        kb.addWidget(baris(self.b_simpan_banyak))
+        self.kartu_banyak = kartu_judul("Hasil analisis banyak mapel", None, kb, margin=22)
+        self.kartu_banyak.setMaximumWidth(860)
+        self.kartu_banyak.hide()
+        self.v.addWidget(self.kartu_banyak)
+
         # --- Kartu 3: Berhasil disimpan ---
         k3 = QVBoxLayout()
         k3.setSpacing(12)
@@ -218,6 +255,10 @@ class HalSoal(Halaman):
         self.tambah_berkas([Path(j) for j in jalur])
 
     def tambah_berkas(self, paths: list[Path]):
+        if self.kelompok:
+            self.kelompok = []
+            self.hasil_banyak = []
+            self.kartu_banyak.hide()
         sudah = {str(p) for p in self.berkas}
         for p in paths:
             p = Path(p)
@@ -226,31 +267,69 @@ class HalSoal(Halaman):
                 sudah.add(str(p))
         self._segarkan_daftar()
 
+    def pilih_folder_banyak(self):
+        jalur = QFileDialog.getExistingDirectory(self, "Pilih folder yang berisi subfolder soal per mapel")
+        if jalur:
+            self.atur_folder_banyak(Path(jalur))
+
+    def atur_folder_banyak(self, akar: Path) -> int:
+        """Pindai folder induk -> daftar mapel beserta berkas soalnya (mode banyak mapel)."""
+        self._kosongkan()
+        try:
+            kelompok = kelompokkan_folder_soal(akar)
+        except Exception as e:  # noqa: BLE001
+            self.pesan_analisis.tampil(f"Gagal membaca folder: {e}", "galat")
+            return 0
+        if not kelompok:
+            self.pesan_analisis.tampil(
+                "Tidak ditemukan berkas soal di folder ini. Pastikan tiap mapel punya subfolder sendiri berisi "
+                "berkas soal (PDF, Word, TXT, atau gambar), boleh di dalam folder bernama <i>Soal</i>.",
+                "awas",
+            )
+            return 0
+        self.kelompok = kelompok
+        self._segarkan_daftar()
+        return len(kelompok)
+
     def _kosongkan(self):
         self.berkas.clear()
+        self.kelompok = []
+        self.hasil_banyak = []
         self.hasil = None
         self.pdf_terakhir = None
         self.pesan_analisis.sembunyi()
         self.pesan_simpan.sembunyi()
         self.kartu_hasil.hide()
+        self.kartu_banyak.hide()
         self.kartu_selesai.hide()
         self._segarkan_daftar()
 
     def _segarkan_daftar(self):
         self.daftar.clear()
-        for p in self.berkas:
-            self.daftar.addItem(p.name)
-        ada = bool(self.berkas)
+        if self.kelompok:
+            for nama, bs in self.kelompok:
+                self.daftar.addItem(f"{nama} — {len(bs)} berkas soal")
+            self.b_analisis.setText(f"Analisis semua mapel ({len(self.kelompok)})")
+        else:
+            for p in self.berkas:
+                self.daftar.addItem(p.name)
+            self.b_analisis.setText("Analisis soal")
+        self.daftar.setMaximumHeight(150 if self.kelompok else 76)
+        ada = bool(self.berkas or self.kelompok)
         self.daftar.setVisible(ada)
         self.b_kosong.setVisible(ada)
         self.b_analisis.setEnabled(ada and self._pekerja is None)
 
     def mulai_analisis(self):
+        if self.kelompok:
+            self.mulai_analisis_banyak()
+            return
         if not self.berkas or self._pekerja is not None:
             return
         self.pesan_analisis.sembunyi()
         self.pesan_simpan.sembunyi()
         self.kartu_hasil.hide()
+        self.kartu_banyak.hide()
         self.kartu_selesai.hide()
         self.kemajuan.show()
         self.status_analisis.setText("Sedang membaca dan menganalisis naskah soal...")
@@ -275,6 +354,162 @@ class HalSoal(Halaman):
         self.status_analisis.hide()
         self.b_analisis.setEnabled(bool(self.berkas))
         self.pesan_analisis.tampil(f"Gagal menganalisis soal: {pesan}", "galat")
+
+    # ------------------------------------------------------------------
+    # Mode banyak mapel
+    # ------------------------------------------------------------------
+    def mulai_analisis_banyak(self):
+        if not self.kelompok or self._pekerja is not None:
+            return
+        self.pesan_analisis.sembunyi()
+        self.kartu_hasil.hide()
+        self.kartu_banyak.hide()
+        self.kartu_selesai.hide()
+        self.kemajuan.setRange(0, len(self.kelompok))
+        self.kemajuan.setValue(0)
+        self.kemajuan.show()
+        self.status_analisis.setText("Menyiapkan analisis semua mapel...")
+        self.status_analisis.show()
+        self.b_analisis.setEnabled(False)
+
+        self._pekerja = PekerjaAnalisisBanyakSoal(list(self.kelompok), dict(self.ctx.peng.ai))
+        self._pekerja.kemajuan.connect(self._kemajuan_banyak)
+        self._pekerja.selesai.connect(self._selesai_banyak)
+        self._pekerja.start()
+
+    def _kemajuan_banyak(self, i: int, n: int, nama: str):
+        self.kemajuan.setValue(i)
+        if nama:
+            self.status_analisis.setText(f"Menganalisis mapel {i + 1} dari {n}: <b>{nama}</b>...")
+
+    def _selesai_banyak(self, hasil: list):
+        self._pekerja = None
+        self.kemajuan.hide()
+        self.kemajuan.setRange(0, 0)
+        self.status_analisis.hide()
+        self.b_analisis.setEnabled(bool(self.kelompok))
+        self.tampilkan_hasil_banyak(hasil)
+
+    def tampilkan_hasil_banyak(self, hasil: list[dict]):
+        self.hasil_banyak = hasil
+        self.e_mapel_banyak = []
+        t = self.tabel_banyak
+        t.setRowCount(0)
+        t.setRowCount(len(hasil))
+        for i, h in enumerate(hasil):
+            hs: HasilSoal | None = h["hasil"]
+            it_berkas = QTableWidgetItem(f"{len(h['berkas'])} berkas")
+            it_berkas.setToolTip("\n".join(p.name for p in h["berkas"]))
+            t.setItem(i, 1, it_berkas)
+            if hs is None:
+                self.e_mapel_banyak.append(None)
+                t.setItem(i, 0, QTableWidgetItem(h["folder"]))
+                t.setItem(i, 2, QTableWidgetItem(f"Gagal dianalisis: {h['galat']}"))
+                t.setItem(i, 3, QTableWidgetItem("–"))
+                t.setItem(i, 4, QTableWidgetItem("Dilewati"))
+                continue
+            e = QLineEdit(pilih_nama_mapel(h["folder"], hs.mapel))
+            e.setMinimumHeight(34)
+            self.e_mapel_banyak.append(e)
+            t.setCellWidget(i, 0, e)
+            sus = hs.susunan
+            opsi_label = "A–C" if sus.get("opsi") == "ABC" else "A–D"
+            try:
+                hal = f"{len(rencana_halaman(sus))} hal."
+                status = "Siap"
+            except ValueError:
+                hal = "tidak muat"
+                status = "Terlalu banyak soal"
+            t.setItem(i, 2, QTableWidgetItem(
+                f"{sus['pg']} PG ({opsi_label}) · {sus['isian']} Isian · {sus['uraian']} Uraian · {hal}"))
+            semua = [v for jenis in ("pg", "isian", "uraian") for v in hs.kunci.get(jenis, {}).values()]
+            terisi = sum(1 for v in semua if v)
+            t.setItem(i, 3, QTableWidgetItem(f"{terisi}/{len(semua)} terisi"))
+            t.setItem(i, 4, QTableWidgetItem(status))
+        isi_tinggi_tabel(t, maks=480)
+        self.pesan_banyak.sembunyi()
+        ok = sum(1 for h in hasil if h["hasil"] is not None)
+        self.b_simpan_banyak.setEnabled(ok > 0)
+        if ok < len(hasil):
+            self.pesan_banyak.tampil(
+                f"{len(hasil) - ok} mapel gagal dianalisis dan akan dilewati. Mapel tersebut bisa diunggah "
+                "ulang satu per satu lewat <b>+ Pilih file soal...</b>.",
+                "awas",
+            )
+        self.kartu_banyak.show()
+
+    def simpan_banyak(self) -> bool:
+        if not self.hasil_banyak:
+            return False
+        if not self.ctx.identitas_lengkap():
+            self.pesan_banyak.tampil("Isi Identitas (kelas dan tahun pelajaran) terlebih dahulu.", "galat")
+            return False
+
+        rencana: list[tuple[str, HasilSoal]] = []
+        for h, e in zip(self.hasil_banyak, self.e_mapel_banyak):
+            if h["hasil"] is None or e is None:
+                continue
+            nama = e.text().strip()
+            if not nama:
+                self.pesan_banyak.tampil(f"Nama mapel untuk folder <b>{h['folder']}</b> masih kosong.", "galat")
+                return False
+            try:
+                rencana_halaman(h["hasil"].susunan)
+            except ValueError:
+                self.pesan_banyak.tampil(
+                    f"Susunan soal <b>{nama}</b> tidak muat di lembar. Unggah mapel ini sendiri lewat "
+                    "<b>+ Pilih file soal...</b> lalu kurangi jumlah soalnya.",
+                    "galat",
+                )
+                return False
+            rencana.append((nama, h["hasil"]))
+
+        dipakai: dict[str, str] = {}
+        for nama, _ in rencana:
+            k = kunci_nama_mapel(nama)
+            if k in dipakai:
+                self.pesan_banyak.tampil(
+                    f"Nama mapel <b>{dipakai[k]}</b> dan <b>{nama}</b> dianggap mapel yang sama. "
+                    "Ubah salah satu nama agar lembar jawabnya tidak saling menimpa.",
+                    "galat",
+                )
+                return False
+            dipakai[k] = nama
+
+        self.ctx.tutup_semua()
+        tersimpan: list[str] = []
+        galat: list[str] = []
+        folder_terakhir = None
+        for nama, hs in rencana:
+            try:
+                u, versi, path_pdf, _ = terapkan_hasil_soal(
+                    self.ctx.folder_kelas, self.ctx.peng.identitas, hs, nama_mapel=nama,
+                )
+                folder_terakhir = u.folder.name
+                tersimpan.append(f"<b>{u.mapel}</b> (v{versi}, <code>{path_pdf.name}</code>)")
+                self.pdf_terakhir = path_pdf
+                u.tutup()
+            except Exception as e:  # noqa: BLE001
+                galat.append(f"{nama}: {e}")
+
+        if folder_terakhir:
+            self.ctx.pilih_mapel(folder_terakhir)
+            self.ctx.berubah.emit()
+        if galat:
+            self.pesan_banyak.tampil("Sebagian mapel gagal disimpan: " + "; ".join(galat), "galat")
+        else:
+            self.pesan_banyak.sembunyi()
+        if not tersimpan:
+            return False
+        self.b_buka_pdf.hide()
+        self.pesan_selesai.tampil(
+            f"Lembar jawab dan kunci jawaban untuk <b>{len(tersimpan)} mapel</b> berhasil dibuat otomatis: "
+            + ", ".join(tersimpan)
+            + ". Silakan periksa atau ubah per mapel di <b>Buat lembar jawab</b> dan <b>Kunci jawaban</b>.",
+            "ok",
+        )
+        self.kartu_selesai.show()
+        return not galat
 
     def _susunan_terpilih(self) -> tuple[list[dict], int, int, int, str]:
         opsi = "ABC" if any(b.isChecked() and b.text() == "A–C" for b in self.opsi.buttons()) else "ABCD"
@@ -394,6 +629,7 @@ class HalSoal(Halaman):
 
         self.pdf_terakhir = path_pdf
         self.pesan_simpan.sembunyi()
+        self.b_buka_pdf.show()
         self.ctx.pilih_mapel(folder_mapel)
         self.ctx.berubah.emit()
         self.pesan_selesai.tampil(

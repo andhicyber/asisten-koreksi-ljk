@@ -1203,6 +1203,94 @@ def analisis_berkas_soal(paths: list[Path], pengaturan_ai: dict | None = None) -
                                  peringatan=dok.peringatan, sumber_ocr=sumber_ocr)
 
 
+# ---------------------------------------------------------------------------
+# Upload soal banyak mapel sekaligus (1 subfolder = 1 mapel)
+# ---------------------------------------------------------------------------
+_KATA_FOLDER_JAWAB = ("jawab", "ljk", "gabung")
+
+
+def _urut_alami(p: Path) -> list:
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", p.name)]
+
+
+def _folder_jawaban(nama: str) -> bool:
+    n = nama.lower()
+    return any(k in n for k in _KATA_FOLDER_JAWAB)
+
+
+def _berkas_soal_langsung(folder: Path) -> list[Path]:
+    return sorted(
+        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EKSTENSI_SOAL
+         and not p.name.startswith(("~$", "."))),
+        key=_urut_alami,
+    )
+
+
+def _berkas_soal_mapel(folder: Path) -> list[Path]:
+    """Berkas soal 1 mapel: dari subfolder bernama 'Soal'/'Scan Soal' bila ada, selain itu dari folder itu sendiri."""
+    sub_soal = sorted(
+        (d for d in folder.iterdir() if d.is_dir() and "soal" in d.name.lower() and not _folder_jawaban(d.name)),
+        key=_urut_alami,
+    )
+    if sub_soal:
+        hasil: list[Path] = []
+        for d in sub_soal:
+            hasil.extend(_berkas_soal_langsung(d))
+        if hasil:
+            return hasil
+    return _berkas_soal_langsung(folder)
+
+
+def nama_mapel_dari_folder(nama: str) -> str:
+    """'4. B Indo' -> 'B Indo' (buang nomor urut di depan nama folder)."""
+    bersih = re.sub(r"^\s*\d+\s*[\.\)\-_:]?\s*", "", nama).strip()
+    return bersih or nama.strip()
+
+
+def kelompokkan_folder_soal(akar: Path) -> list[tuple[str, list[Path]]]:
+    """Kelompokkan berkas soal per mapel dari satu folder induk.
+
+    - Folder induk berisi subfolder per mapel (mis. ``1. PAI``, ``4. B Indo``): tiap subfolder = 1 mapel.
+      Di dalamnya dipakai subfolder bernama *Soal* / *Scan Soal* bila ada; folder jawaban/LJK dilewati.
+    - Bila folder yang dipilih adalah folder 1 mapel (punya subfolder *Soal* atau berkas soal langsung),
+      hasilnya 1 kelompok bernama folder tersebut.
+    """
+    akar = Path(akar)
+    if not akar.is_dir():
+        raise ValueError(f"Folder tidak ditemukan: {akar}")
+    nama_akar = nama_mapel_dari_folder(akar.name)
+
+    punya_sub_soal = any(
+        d.is_dir() and "soal" in d.name.lower() and not _folder_jawaban(d.name) for d in akar.iterdir()
+    )
+    if punya_sub_soal:
+        berkas = _berkas_soal_mapel(akar)
+        return [(nama_akar, berkas)] if berkas else []
+
+    kelompok: list[tuple[str, list[Path]]] = []
+    for sub in sorted((d for d in akar.iterdir() if d.is_dir()), key=_urut_alami):
+        if _folder_jawaban(sub.name):
+            continue
+        berkas = _berkas_soal_mapel(sub)
+        if berkas:
+            kelompok.append((nama_mapel_dari_folder(sub.name), berkas))
+    if kelompok:
+        return kelompok
+
+    berkas = _berkas_soal_langsung(akar)
+    return [(nama_akar, berkas)] if berkas else []
+
+
+def pilih_nama_mapel(nama_folder: str, mapel_terdeteksi: str) -> str:
+    """Pakai nama mapel dari naskah bila sinonim dengan nama folder (lebih lengkap), selain itu nama folder."""
+    from .data import kunci_nama_mapel
+
+    t = (mapel_terdeteksi or "").strip()
+    if t and kunci_nama_mapel(t) == kunci_nama_mapel(nama_folder):
+        return t
+    return nama_folder or t
+
+
 def terapkan_hasil_soal(folder_kelas: Path, identitas: dict, hasil: HasilSoal,
                         nama_mapel: str | None = None) -> tuple[Ujian, int, Path, bool]:
     """Simpan lembar jawab PDF + layout dan usulan kunci jawaban ke data_ujian.db."""

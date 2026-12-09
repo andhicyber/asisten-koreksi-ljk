@@ -153,3 +153,29 @@ class PekerjaAnalisisSoal(QThread):
             self.selesai.emit(hasil)
         except Exception as e:  # noqa: BLE001
             self.gagal.emit(str(e))
+
+
+class PekerjaAnalisisBanyakSoal(QThread):
+    """Analisis naskah soal banyak mapel berurutan; galat 1 mapel tidak menghentikan mapel lain."""
+    kemajuan = Signal(int, int, str)
+    selesai = Signal(object)
+
+    def __init__(self, kelompok: list[tuple[str, list[Path]]], pengaturan_ai: dict):
+        super().__init__()
+        self.kelompok = [(n, [Path(b) for b in bs]) for n, bs in kelompok]
+        self.pengaturan_ai = pengaturan_ai
+
+    def run(self):
+        from ..soal import analisis_berkas_soal
+
+        hasil = []
+        n = len(self.kelompok)
+        for i, (nama, berkas) in enumerate(self.kelompok):
+            self.kemajuan.emit(i, n, nama)
+            try:
+                hasil.append({"folder": nama, "berkas": berkas,
+                              "hasil": analisis_berkas_soal(berkas, self.pengaturan_ai), "galat": ""})
+            except Exception as e:  # noqa: BLE001
+                hasil.append({"folder": nama, "berkas": berkas, "hasil": None, "galat": str(e)})
+        self.kemajuan.emit(n, n, "")
+        self.selesai.emit(hasil)

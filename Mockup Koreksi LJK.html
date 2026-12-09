@@ -107,7 +107,7 @@ html[data-sidebar-tutup="true"] #btn-sidebar:hover{
   <template data-k="for" list="{{ nav }}" as="n" hint-placeholder-count="8">
     <button onClick="{{ n.go }}" aria-expanded="{{ n.expanded }}" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px 10px {{ n.pl }}px; font-size: {{ n.fs }}px; font-weight: 500; min-height: {{ n.mh }}px; background: {{ n.bg }}; color: {{ n.fg }}"><span style="display: flex; align-items: center; gap: 8px"><template data-k="if" value="{{ n.isChild }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 99px; background: currentColor; opacity: .6"></span></template>{{ n.label }}</span><span style="display: flex; align-items: center; gap: 6px"><template data-k="if" value="{{ n.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 700; background: #F59E0B; color: #1F1300; border-radius: 99px; padding: 2px 8px">{{ n.badge }}</span></template><template data-k="if" value="{{ n.isGroup }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="transform: rotate({{ n.rot }}deg); transition: transform .15s"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></template></span></button>
   </template>
-  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.6</span>oleh Andhi, Nurul, Fitri · Tentang</button>
+  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.7</span>oleh Andhi, Nurul, Fitri · Tentang</button>
 </nav>
 
 <main style="flex: 999 1 560px; min-width: 0; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
@@ -453,7 +453,7 @@ html[data-sidebar-tutup="true"] #btn-sidebar:hover{
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; align-items: center; gap: 14px">
         <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7" fill="#3B82F6"></rect><circle cx="11" cy="12" r="3" fill="#fff"></circle><circle cx="21" cy="12" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="11" cy="21" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="21" cy="21" r="3" fill="#fff"></circle></svg>
-        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.6 · Aplikasi gratis untuk guru SD</div></div>
+        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.7 · Aplikasi gratis untuk guru SD</div></div>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px">
         <div style="background: #F4F6FA; border-radius: 10px; padding: 14px 16px"><div style="font-size: 12px; font-weight: 700; color: #4B5565; letter-spacing: .04em">DIBUAT OLEH</div><ul style="margin: 8px 0 0; padding-left: 18px; font-size: 15px; line-height: 1.8"><li>Andhi</li><li>Nurul</li><li>Fitri</li></ul></div>
@@ -467,13 +467,13 @@ html[data-sidebar-tutup="true"] #btn-sidebar:hover{
     <template data-k="if" value="{{ about.inst }}" hint-placeholder-val="{{ false }}">
     <div style="font-size: 14px; color: #4B5565">Pratinjau installer Windows (Inno Setup). Installer Linux menampilkan teks yang sama.</div>
     <div style="background: #fff; border: 1px solid #A9B4CC; border-radius: 8px; box-shadow: 0 10px 30px rgba(15,27,61,.15); overflow: hidden; max-width: 640px">
-      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.6</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
+      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.7</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
       <div style="display: flex; min-height: 300px">
         <div style="width: 160px; flex: none; background: linear-gradient(180deg, #0F1B3D, #1D4ED8); display: flex; align-items: flex-end; padding: 16px; box-sizing: border-box; color: #fff; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px">Asisten Koreksi LJK</div>
         <div style="flex: 1; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.6">
           <template data-k="if" value="{{ about.step1 }}" hint-placeholder-val="{{ true }}">
             <div style="font-size: 17px; font-weight: 700">Selamat datang</div>
-            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.6</b> di komputer Anda.</div>
+            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.7</b> di komputer Anda.</div>
             <div>Dibuat oleh <b>Andhi, Nurul, dan Fitri</b>. Gratis untuk semua guru dan sekolah.</div>
             <div style="color: #4B5565">Tutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.</div>
           </template>
@@ -648,7 +648,7 @@ html[data-sidebar-tutup="true"] #btn-sidebar:hover{
       <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Nama guru<input placeholder="Nama lengkap beserta gelar" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px; min-height: 44px; box-sizing: border-box"></label>
       <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">NIP<input inputmode="numeric" placeholder="18 digit, kosongkan bila belum ada" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px; min-height: 44px; box-sizing: border-box"></label>
       <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Kelas<input placeholder="Contoh: III A" value="{{ idKelas }}" onChange="{{ setKelas }}" style="font: inherit; font-size: 14px; color: #141A26; padding: 10px; border: 1px solid #CBD2DC; border-radius: 8px; min-height: 44px; box-sizing: border-box"></label>
-      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Folder data<div style="display: flex; gap: 8px; align-items: center"><div style="flex: 1; font-size: 13px; color: #141A26; padding: 10px; background: #F4F6FA; border-radius: 8px">Dokumen/Asisten Koreksi LJK</div><button style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 8px; padding: 0 12px; height: 40px; font-size: 13px; font-weight: 600">Ubah folder</button></div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4B5565">Folder data<div style="display: flex; gap: 8px; align-items: center"><div style="flex: 1; font-size: 13px; color: #141A26; padding: 10px; background: #F4F6FA; border-radius: 8px">Dokumen/Asisten Koreksi LJK</div><button style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 8px; padding: 0 12px; height: 40px; font-size: 13px; font-weight: 600">Buka folder data</button><button style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 8px; padding: 0 12px; height: 40px; font-size: 13px; font-weight: 600">Ganti lokasi folder data...</button></div></div>
       <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap">
         <button onClick="{{ saveId }}" style="border: 0; background: #1D4ED8; color: #fff; border-radius: 8px; padding: 0 18px; height: 44px; font-size: 14px; font-weight: 600">Simpan</button>
         <template data-k="if" value="{{ idSaved }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #166534">Identitas tersimpan.</span></template>
@@ -705,11 +705,37 @@ html[data-sidebar-tutup="true"] #btn-sidebar:hover{
       </template>
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
         <button onClick="{{ us.pilih }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">+ Pilih file soal...</button>
+        <button onClick="{{ us.pilihFolder }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; min-height: 44px">+ Pilih folder banyak mapel...</button>
         <template data-k="if" value="{{ us.hasFiles }}" hint-placeholder-val="{{ true }}"><button onClick="{{ us.kosong }}" style="border: 0; background: transparent; color: #1D4ED8; font-size: 14px; font-weight: 600">Kosongkan</button></template>
       </div>
-      <div style="font-size: 12px; color: #56627A">Format yang didukung: <b>PDF</b> (teks atau hasil scan), <b>Word (.docx)</b>, <b>teks (.txt)</b>, dan <b>gambar</b> (JPG, PNG, WEBP). Bisa pilih beberapa halaman sekaligus.</div>
-      <button onClick="{{ us.analisis }}" style="align-self: flex-start; border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 600; min-height: 44px">Analisis soal</button>
+      <div style="font-size: 12px; color: #56627A">Format yang didukung: <b>PDF</b> (teks atau hasil scan), <b>Word (.docx)</b>, <b>teks (.txt)</b>, dan <b>gambar</b> (JPG, PNG, WEBP). Bisa pilih beberapa halaman sekaligus. <b>Banyak mapel sekaligus:</b> pilih folder yang berisi 1 subfolder per mapel (mis. <i>4. B Indo</i>, <i>7. Matematika</i>); folder <i>Soal</i>/<i>Scan Soal</i> di dalamnya dipakai otomatis dan folder jawaban dilewati.</div>
+      <button onClick="{{ us.analisis }}" style="align-self: flex-start; border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 600; min-height: 44px">{{ us.analisisLabel }}</button>
     </div>
+
+    <template data-k="if" value="{{ us.showBanyak }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; overflow: hidden">
+      <div style="padding: 16px 20px; border-bottom: 1px solid #E3E8EF"><h2 style="margin: 0; font-size: 16px">Hasil analisis banyak mapel</h2></div>
+      <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="font-size: 12px; color: #56627A">Periksa nama mapel dan susunan soal tiap mapel. Nama mapel bisa diubah langsung di tabel; susunan dan kunci tetap bisa diubah per mapel di menu <b>Buat lembar jawab</b> dan <b>Kunci jawaban</b>.</div>
+        <div style="border: 1px solid #EEF1F5; border-radius: 8px; overflow: auto">
+          <table><thead><tr style="background: #F7F9FC"><th style="width: 200px">NAMA MAPEL</th><th>BERKAS</th><th>SUSUNAN SOAL</th><th>KUNCI</th><th>STATUS</th></tr></thead><tbody>
+            <template data-k="for" list="{{ us.banyakRows }}" as="bm" hint-placeholder-count="7"><tr><td><input value="{{ bm.mapel }}" onInput="{{ bm.setMapel }}" style="font: inherit; font-size: 14px; color: #141A26; padding: 6px 8px; border: 1px solid #CBD2DC; border-radius: 8px; min-height: 34px; box-sizing: border-box; width: 100%"></td><td>{{ bm.berkas }}</td><td>{{ bm.susunan }}</td><td>{{ bm.kunci }}</td><td>{{ bm.status }}</td></tr></template>
+          </tbody></table>
+        </div>
+        <button onClick="{{ us.simpanBanyak }}" style="align-self: flex-start; border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 600; min-height: 44px">Buat Semua Lembar Jawab &amp; Simpan Kunci</button>
+      </div>
+    </div>
+    </template>
+
+    <template data-k="if" value="{{ us.savedBanyak }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="background: #E7F6EC; color: #166534; padding: 12px 14px; border-radius: 10px; font-size: 14px">Lembar jawab dan kunci jawaban untuk <b>{{ us.banyakJumlah }} mapel</b> berhasil dibuat otomatis. Silakan periksa atau ubah per mapel di <b>Buat lembar jawab</b> dan <b>Kunci jawaban</b>.</div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <button onClick="{{ us.keLembar }}" style="border: 0; background: #1D4ED8; color: #fff; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Ubah di Buat lembar jawab</button>
+        <button onClick="{{ us.keKunci }}" style="border: 1px solid #CBD2DC; background: #fff; color: #141A26; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600; min-height: 42px">Periksa di Kunci jawaban</button>
+      </div>
+    </div>
+    </template>
 
     <template data-k="if" value="{{ us.showResult }}" hint-placeholder-val="{{ true }}">
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; overflow: hidden">
@@ -1317,7 +1343,7 @@ class Component extends DCLogic {
 
     const aTab = S.aboutTab || 'info', iStep = S.instStep || 1;
     const aboutTabs = [['info','Tentang'],['inst','Pratinjau installer']].map(([id, label]) => ({ label, pick: set({ aboutTab: id }), bg: aTab === id ? '#1D4ED8' : '#fff', fg: aTab === id ? '#fff' : '#141A26', border: aTab === id ? '#1D4ED8' : '#CBD2DC' }));
-    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.6) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
+    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.7) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
     const tentangBg = S.screen === 'tentang' ? '#1B2A55' : 'transparent';
     const NAMES = ['Alya Putri','Bima Saputra','Cahya Ramadhan','Dafa Kurniawan','Elsa Fitriani','Fikri Maulana','Gilang Permana','Hana Salsabila','Intan Nuraini','Jaka Prasetyo'];
     const cekMap = { 3: 1, 7: 1, 11: 1, 19: 1 };
@@ -1482,15 +1508,37 @@ class Component extends DCLogic {
       uNo += b.jumlah;
     });
     const usMapelNama = S.usMapel || 'B. Indonesia';
+    const US_BANYAK = [
+      { folder: 'PPKn', mapel: 'Pendidikan Pancasila', pg: 15, isian: 10, uraian: 5 },
+      { folder: 'B Sund', mapel: 'Bahasa Sunda', pg: 15, isian: 10, uraian: 5 },
+      { folder: 'B Indo', mapel: 'Bahasa Indonesia', pg: 20, isian: 10, uraian: 5 },
+      { folder: 'PJOK', opsi: 'ABC', mapel: 'PJOK', pg: 15, isian: 10, uraian: 5 },
+      { folder: 'SBdP', opsi: 'ABC', mapel: 'Seni Budaya', pg: 15, isian: 10, uraian: 0 },
+      { folder: 'Matematika', opsi: 'ABC', mapel: 'Matematika', pg: 15, isian: 10, uraian: 5 },
+      { folder: 'IPAS', opsi: 'ABC', mapel: 'Ilmu Pengetahuan Alam dan Sosial', pg: 15, isian: 10, uraian: 5 }
+    ];
     const us = {
       noAI,
       modeBg: noAI ? '#FFFBEB' : '#E8EEFC', modeBorder: noAI ? '#F59E0B' : '#1D4ED8', modeFg: noAI ? '#78350F' : '#1E3A8A',
       modeText: noAI ? 'Mode Tanpa AI: aplikasi mendeteksi susunan soal otomatis dari file teks (.docx, .pdf, .txt) maupun hasil scan/CamScanner (OCR bawaan). Untuk membuat usulan kunci jawaban otomatis, aktifkan AI di Pengaturan AI.' : 'Mode AI aktif (' + aiSaved.label + ' · ' + curModel + '): analisis hibrida OCR lokal + AI menjaga urutan bagian naskah dan membuat usulan kunci otomatis.',
-      files: S.usFiles || [], hasFiles: (S.usFiles || []).length > 0,
-      pilih: set({ usFiles: ['Soal B. Indonesia.pdf'], usAnalyzed: false, usSaved: false }),
-      kosong: set({ usFiles: [], usAnalyzed: false, usSaved: false }),
-      analisis: set({ usAnalyzed: true, usSaved: false }),
-      showResult: !!S.usAnalyzed && (S.usFiles || []).length > 0,
+      files: S.usFolder ? US_BANYAK.map(b => b.folder + ' — 4 berkas soal') : (S.usFiles || []), hasFiles: !!S.usFolder || (S.usFiles || []).length > 0,
+      pilih: set({ usFiles: ['Soal B. Indonesia.pdf'], usFolder: false, usAnalyzed: false, usSaved: false, usBanyakSaved: false }),
+      pilihFolder: set({ usFolder: true, usFiles: [], usAnalyzed: false, usSaved: false, usBanyakSaved: false }),
+      kosong: set({ usFiles: [], usFolder: false, usAnalyzed: false, usSaved: false, usBanyakSaved: false }),
+      analisis: set({ usAnalyzed: true, usSaved: false, usBanyakSaved: false }),
+      analisisLabel: S.usFolder ? 'Analisis semua mapel (' + US_BANYAK.length + ')' : 'Analisis soal',
+      showResult: !!S.usAnalyzed && !S.usFolder && (S.usFiles || []).length > 0,
+      showBanyak: !!S.usAnalyzed && !!S.usFolder,
+      banyakRows: US_BANYAK.map((b, i) => ({
+        mapel: (S.usBanyakNama || {})[i] !== undefined ? S.usBanyakNama[i] : b.mapel,
+        setMapel: (e) => this.setState({ usBanyakNama: Object.assign({}, this.state.usBanyakNama, { [i]: e.target.value }), usBanyakSaved: false }),
+        berkas: '4 berkas', susunan: b.pg + ' PG (' + (b.opsi === 'ABC' ? 'A–C' : 'A–D') + ') · ' + b.isian + ' Isian · ' + b.uraian + ' Uraian · ' + (b.uraian > 0 ? '2' : '1') + ' hal.',
+        kunci: noAI ? '0/' + (b.pg + b.isian + b.uraian) + ' terisi' : (b.pg + b.isian + b.uraian) + '/' + (b.pg + b.isian + b.uraian) + ' terisi',
+        status: 'Siap'
+      })),
+      simpanBanyak: set({ usBanyakSaved: true }),
+      savedBanyak: !!S.usBanyakSaved && !!S.usFolder,
+      banyakJumlah: US_BANYAK.length,
       mapel: usMapelNama, setMapel: (e) => this.setState({ usMapel: e.target.value }),
       rows: makeBagRows(usBag, usMut, 'No. '),
       addBtns: makeAddBtns(usBag, usMut),

@@ -875,6 +875,45 @@ def test_format_empat_sudut_tepi_bawah_terpotong_tidak_geser_pg():
             assert res["pg"][str(no_i)]["status"] == "ok", (label_k, no_i, res["pg"][str(no_i)])
 
 
+def _tulis(p: Path, isi: str = "x") -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(isi, encoding="utf-8")
+    return p
 
 
+def test_kelompokkan_folder_soal_banyak_mapel(tmp_path):
+    from asisten_ljk.soal import kelompokkan_folder_soal, nama_mapel_dari_folder, pilih_nama_mapel
 
+    akar = tmp_path / "Kelas 3 A"
+    # Pola folder guru: subfolder per mapel, soal di folder 'Soal'/'Scan Soal', jawaban dilewati
+    _tulis(akar / "10. B Inggris" / "soal.txt")
+    _tulis(akar / "2. PPKn" / "Scan soal" / "2.jpg")
+    _tulis(akar / "2. PPKn" / "Scan soal" / "10.jpg")
+    _tulis(akar / "2. PPKn" / "Scan soal" / "1.jpg")
+    _tulis(akar / "4. B Indo" / "Scan Soal" / "1.pdf")
+    _tulis(akar / "4. B Indo" / "Scan jawaban" / "PG" / "Scan_001.jpg")
+    _tulis(akar / "7. Matematika" / "Soal" / "hal1.png")
+    _tulis(akar / "7. Matematika" / "Lembar jawab" / "Esai" / "a.jpg")
+    _tulis(akar / "7. Matematika" / "catatan.xlsx")
+    (akar / "1. PAI").mkdir(parents=True)  # belum ada soal -> dilewati
+    _tulis(akar / "Lembar Jawaban" / "buat_lembar_jawab.txt")  # folder jawaban di induk -> dilewati
+
+    kel = kelompokkan_folder_soal(akar)
+    assert [n for n, _ in kel] == ["PPKn", "B Indo", "Matematika", "B Inggris"]
+    assert [p.name for p in kel[0][1]] == ["1.jpg", "2.jpg", "10.jpg"]  # urut alami
+    assert [p.name for p in kel[1][1]] == ["1.pdf"]
+    assert [p.name for p in kel[2][1]] == ["hal1.png"]
+
+    # Memilih folder 1 mapel langsung -> 1 kelompok bernama folder itu
+    assert kelompokkan_folder_soal(akar / "4. B Indo") == [("B Indo", [akar / "4. B Indo" / "Scan Soal" / "1.pdf"])]
+    # Folder tanpa subfolder, berkas soal langsung di dalamnya
+    assert kelompokkan_folder_soal(akar / "10. B Inggris") == [("B Inggris", [akar / "10. B Inggris" / "soal.txt"])]
+    assert kelompokkan_folder_soal(akar / "1. PAI") == []
+
+    assert nama_mapel_dari_folder("4. B Indo") == "B Indo"
+    assert nama_mapel_dari_folder("Matematika") == "Matematika"
+    # Nama dari naskah dipakai hanya bila sinonim dengan nama folder
+    assert pilih_nama_mapel("B Indo", "Bahasa Indonesia") == "Bahasa Indonesia"
+    assert pilih_nama_mapel("B Sund", "Bahasa Sunda") == "Bahasa Sunda"
+    assert pilih_nama_mapel("PPKn", "Matematika") == "PPKn"
+    assert pilih_nama_mapel("IPAS", "") == "IPAS"

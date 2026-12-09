@@ -90,6 +90,7 @@ SINONIM_MAPEL = {
     "bahasasunda": "bsunda",
     "basasunda": "bsunda",
     "bhssunda": "bsunda",
+    "bsund": "bsunda",
     "bahasadaerah": "bsunda",
     "bdaerah": "bsunda",
     "bhsdaerah": "bsunda",

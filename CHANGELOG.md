@@ -1,5 +1,13 @@
 # Catatan perubahan
 
+## 1.0.7 (2026-12-09)
+- Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk
+  (1 subfolder = 1 mapel, mis. `4. B Indo`, `7. Matematika`), otomatis memakai subfolder `Soal`/`Scan Soal` dan
+  melewati folder jawaban/LJK, menganalisis semua mapel berurutan, lalu menampilkan ringkasan susunan & kunci per mapel
+  (nama mapel bisa diubah) sebelum 1 klik **Buat Semua Lembar Jawab & Simpan Kunci**. Nama mapel sinonim yang kembar
+  ditolak agar lembar jawab tidak saling menimpa.
+- Tambah sinonim mapel `B Sund` → Bahasa Sunda.
+
 ## 1.0.6 (2026-12-09)
 - Tambah fitur **Zoom area isi (`80%–160%`)** secara *real-time* menggunakan `Ctrl + scroll tetikus` (serta pintasan
   `Ctrl + +`, `Ctrl + -`, dan `Ctrl + 0` untuk reset ke `100%`) tanpa memengaruhi ukuran menu samping (*sidebar*),

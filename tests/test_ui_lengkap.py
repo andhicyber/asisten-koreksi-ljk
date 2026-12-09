@@ -873,4 +873,83 @@ def test_zoom_isi_dan_tutup_buka_sidebar(qapp, tmp_path):
     ctx2.tutup_semua()
 
 
+def _soal_txt(p: Path, mapel: str, n_pg: int, n_isian: int, n_uraian: int) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    baris_soal = [f"Mata Pelajaran: {mapel}", "I. Pilihan Ganda"]
+    no = 1
+    for _ in range(n_pg):
+        baris_soal += [f"{no}. Pertanyaan pilihan ganda nomor {no} adalah ...", "A. satu B. dua C. tiga D. empat"]
+        no += 1
+    baris_soal.append("II. Isian Singkat")
+    for _ in range(n_isian):
+        baris_soal.append(f"{no}. Isilah titik-titik nomor {no} ...")
+        no += 1
+    baris_soal.append("III. Uraian")
+    for _ in range(n_uraian):
+        baris_soal.append(f"{no}. Jelaskan jawaban nomor {no}!")
+        no += 1
+    p.write_text("\n".join(baris_soal) + "\n", encoding="utf-8")
+    return p
+
+
+def test_ui_upload_soal_banyak_mapel_sekaligus(tmp_path):
+    from asisten_ljk.data import NAMA_DB
+    from bantu import pengaturan
+
+    QApplication.instance() or QApplication([])
+    peng = pengaturan(tmp_path)
+    ctx = Konteks(peng)
+    win = Jendela(ctx)
+    win.show()
+    QApplication.processEvents()
+    win.ke("upload_soal")
+    hu = win.halaman["upload_soal"]
+    assert _tombol_teks(hu, "+ Pilih folder banyak mapel...") is not None
+
+    akar = tmp_path / "Sumber ASAS" / "Kelas 3 A"
+    _soal_txt(akar / "4. B Indo" / "Scan Soal" / "soal.txt", "Bahasa Indonesia", 4, 2, 1)
+    _soal_txt(akar / "7. Matematika" / "Soal" / "soal.txt", "Matematika", 3, 2, 2)
+    _soal_txt(akar / "8. IPAS" / "Soal" / "soal.txt", "IPAS", 5, 0, 1)
+    (akar / "7. Matematika" / "Lembar jawab" / "PG").mkdir(parents=True)
+
+    assert hu.atur_folder_banyak(akar) == 3
+    assert hu.daftar.count() == 3
+    assert hu.b_analisis.text() == "Analisis semua mapel (3)"
+
+    hu.mulai_analisis()
+    assert hu._pekerja is not None
+    hu._pekerja.wait(60000)
+    for _ in range(20):
+        QApplication.processEvents()
+        if hu._pekerja is None:
+            break
+    assert hu._pekerja is None
+    assert hu.kartu_banyak.isVisibleTo(hu)
+    assert hu.tabel_banyak.rowCount() == 3
+    assert [e.text() for e in hu.e_mapel_banyak] == ["Bahasa Indonesia", "Matematika", "IPAS"]
+    assert "4 PG" in hu.tabel_banyak.item(0, 2).text()
+    assert hu.tabel_banyak.item(2, 4).text() == "Siap"
+    _ambil_screenshot(win, "03c_upload_soal_banyak")
+
+    # Nama kembar (sinonim) ditolak agar lembar jawab tidak saling menimpa
+    hu.e_mapel_banyak[1].setText("B. Indonesia")
+    assert hu.simpan_banyak() is False
+    assert "dianggap mapel yang sama" in hu.pesan_banyak.text()
+    hu.e_mapel_banyak[1].setText("Matematika")
+
+    assert hu.simpan_banyak() is True
+    assert hu.kartu_selesai.isVisibleTo(hu)
+    assert "3 mapel" in hu.pesan_selesai.text()
+    for nama in ("Bahasa Indonesia", "Matematika", "IPAS"):
+        assert (ctx.folder_kelas / nama / NAMA_DB).is_file(), nama
+    u = Ujian(ctx.folder_kelas / "Matematika")
+    assert u.layout(u.versi_terakhir())["susunan"]["pg"] == 3
+    u.tutup()
+
+    # Kembali ke mode 1 mapel: pilihan folder dikosongkan
+    hu.tambah_berkas([akar / "8. IPAS" / "Soal" / "soal.txt"])
+    assert hu.kelompok == [] and not hu.kartu_banyak.isVisibleTo(hu)
+    assert hu.b_analisis.text() == "Analisis soal"
+    win.close()
+    ctx.tutup_semua()
 
