@@ -20,6 +20,43 @@ from .konfigurasi import Pengaturan
 
 Laporan = Callable[[int, str], None]
 
+SINGKATAN_MAPEL: dict[str, tuple[str, ...]] = {
+    "sbdp": ("seni budaya", "seni rupa", "sbdp"),
+    "sbk": ("seni budaya", "sbk"),
+    "senbud": ("seni budaya",),
+    "pjok": ("pjok", "jasmani", "penjas"),
+    "penjas": ("pjok", "jasmani", "penjas"),
+    "or": ("pjok", "jasmani", "olahraga"),
+    "ppkn": ("pancasila", "ppkn", "pkn"),
+    "pkn": ("pancasila", "ppkn", "pkn"),
+    "pp": ("pancasila",),
+    "pancasila": ("pancasila",),
+    "mtk": ("matematika",),
+    "mat": ("matematika",),
+    "mm": ("matematika",),
+    "bi": ("bahasa indonesia",),
+    "bindo": ("bahasa indonesia",),
+    "indo": ("bahasa indonesia",),
+    "bsunda": ("bahasa sunda",),
+    "bs": ("bahasa sunda",),
+    "sunda": ("bahasa sunda",),
+    "bing": ("bahasa inggris",),
+    "inggris": ("bahasa inggris",),
+    "ipas": ("ipas",),
+    "ipa": ("ipa",),
+    "ips": ("ips",),
+    "pai": ("agama",),
+    "agama": ("agama",),
+    "plh": ("lingkungan", "plh"),
+    "mulok": ("mulok", "muatan lokal"),
+}
+_TOKEN_GENERIK = {"asas", "asts", "sas", "sts", "pts", "pas", "uts", "uas", "pat", "kosong", "lembar", "ljk"}
+
+
+def _halaman_tanpa_soal(layout_halaman: dict | None) -> bool:
+    """True bila halaman layout tidak memuat PG, isian, maupun uraian."""
+    return not layout_halaman or not any(layout_halaman.get(j) for j in ("pg", "isian", "uraian"))
+
 
 @dataclass
 class Ringkasan:
@@ -32,6 +69,7 @@ class Ringkasan:
     per_ujian: dict = field(default_factory=dict)   # folder -> jumlah lembar baru
     galat_ai: int = 0
     dilewati: int = 0
+    halaman_tanpa_soal: int = 0
     pesan: list = field(default_factory=list)
     ujian: list = field(default_factory=list)       # Ujian yang mendapat lembar baru
     qr_asing: dict = field(default_factory=dict)    # ujian_id dari komputer/mapel lain yang belum cocok -> jumlah halaman
@@ -145,20 +183,31 @@ class Penilai:
                     return u, v
         return None
 
-    def _tebak_mapel_lama(self, qr_mentah: str, calon: list[Ujian]) -> Ujian | None:
+    def _tebak_mapel_lama(self, qr_mentah: str, calon: list[Ujian], cadangan: Ujian | None = None) -> Ujian | None:
         """Cocokkan QR format lama (mis. 'ASAS-SUNDA-K3|KOSONG|1') dengan mapel yang ada."""
         if not calon:
-            return None
-        kode = (qr_mentah.split("|")[0] if qr_mentah else "").lower()
-        bagian_kode = [t for t in kode.replace("_", "-").split("-") if len(t) >= 3]
-        for u in calon:
-            m_low = u.mapel.lower()
-            if any(t in m_low for t in bagian_kode):
-                return u
-        for u in calon:
-            sus = u.susunan() or {}
-            if sus.get("pg") == 15 and sus.get("isian") == 10 and sus.get("uraian") == 5:
-                return u
+            return cadangan
+        kode = qr_mentah.split("|")[0].lower() if qr_mentah else ""
+        tokens = [
+            t for t in re.split(r"[^a-z0-9]+", kode)
+            if t and t not in _TOKEN_GENERIK and not re.fullmatch(r"k(elas)?\d+", t) and not t.isdigit()
+        ]
+        for t in tokens:
+            kata_kunci = SINGKATAN_MAPEL.get(t)
+            if not kata_kunci:
+                continue
+            for u in calon:
+                m_low = u.mapel.lower()
+                if any(k in m_low for k in kata_kunci):
+                    return u
+        for t in tokens:
+            if len(t) < 3:
+                continue
+            for u in calon:
+                if t in u.mapel.lower():
+                    return u
+        if cadangan is not None:
+            return cadangan
         return calon[0] if len(calon) == 1 else None
     def _dalam_scan_masuk(self, path: Path) -> bool:
         """True bila berkas berada di folder 2_scan_masuk milik suatu mapel (antrean masuk, bukan sumber luar)."""
@@ -190,6 +239,7 @@ class Penilai:
         tersentuh: dict[str, Ujian] = {}
         peta_qr_asing: dict[tuple[str, int], tuple[Ujian, int]] = {}
         absen_kelas: dict[Path, set[int]] = {}
+        qr_lama_gagal: set[str] = set()
         for i, path in enumerate(berkas):
             path = Path(path)
             dari_scan_masuk = self._dalam_scan_masuk(path)
@@ -218,7 +268,7 @@ class Penilai:
                 u, versi = None, None
                 dicocokkan_asing = False
                 if k.format_lama and k.berhasil:
-                    u = target or self._tebak_mapel_lama(k.qr_mentah, calon)
+                    u = target or self._tebak_mapel_lama(k.qr_mentah, calon, cadangan)
                     if u is not None:
                         layout_lama = baca.layout_empat_sudut(u.susunan())
                         versi = u.simpan_layout_lama(layout_lama)
@@ -246,7 +296,16 @@ class Penilai:
                                 dicocokkan_asing = True
                 if u is None or not k.berhasil or versi not in u.daftar_versi():
                     rk.tidak_dikenali += 1
-                    if k.berhasil and k.qr and u is None:
+                    if k.format_lama and k.berhasil and u is None:
+                        alasan = (
+                            f"LJK format lama dengan QR {k.qr_mentah}: mapel tidak dikenali. "
+                            "Pilih mapel tujuan lalu impor ulang"
+                        )
+                        kunci_qr = k.qr_mentah or ""
+                        if kunci_qr not in qr_lama_gagal:
+                            qr_lama_gagal.add(kunci_qr)
+                            rk.pesan.append(alasan)
+                    elif k.berhasil and k.qr and u is None:
                         rk.qr_asing[k.qr[0]] = rk.qr_asing.get(k.qr[0], 0) + 1
                         alasan = f"QR terbaca ({k.qr[0]}), tetapi belum cocok dengan lembar jawab di kelas ini"
                     else:
@@ -266,6 +325,10 @@ class Penilai:
                     continue
                 L = u.layout(versi)
                 hal = k.hal
+                if _halaman_tanpa_soal(L["halaman"].get(str(hal))):
+                    rk.halaman_tanpa_soal += 1
+                    diproses_atau_dipindah = True
+                    continue
                 if k.format_lama:
                     bacaan = baca.baca_isi_halaman_lama(k.lurus, L["halaman"][str(hal)], L["susunan"].get("opsi", "ABCD"))
                     info_lurus = f"format 4-sudut ({k.jumlah_penanda} titik), QR {k.qr_mentah}"

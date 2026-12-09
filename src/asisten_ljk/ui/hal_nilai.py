@@ -321,6 +321,8 @@ class HalNilai(Halaman):
             bagian.append(f"{rk.terbaca} dari {rk.halaman} halaman terbaca.")
         if rk.dilewati:
             bagian.append(f"{rk.dilewati} halaman milik absen lain dilewati.")
+        if getattr(rk, "halaman_tanpa_soal", 0):
+            bagian.append(f"{rk.halaman_tanpa_soal} halaman tanpa soal (mis. halaman uraian kosong) dilewati.")
         if rk.dobel_berkas:
             bagian.append(f"{rk.dobel_berkas} halaman sudah pernah diimpor (dilewati).")
         if rk.scan_dobel:

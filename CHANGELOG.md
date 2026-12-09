@@ -11,6 +11,11 @@
   masuk ke *Perbaiki No. Absen*, tidak lagi diam-diam dinilai sebagai siswa yang tidak ada.
 - Tambah `crash.log` di folder konfigurasi: bila aplikasi tertutup sendiri, jejak Python saat crash tersimpan
   untuk dianalisis.
+- Perbaiki pencocokan mapel LJK format lama (4-sudut): kenali singkatan mapel pada QR (seperti `SBdP` -> Seni Budaya,
+  `PPKn`, `PJOK`, `MTK`, `BINDO`, dll.) dan hapus tebakan buta berdasarkan susunan soal; bila tidak cocok, gunakan
+  mapel aktif sebagai cadangan atau catat sebagai tidak dikenali.
+- Lewati halaman LJK tanpa soal (mis. halaman 2 kosong pada mapel tanpa uraian) saat impor dan jangan anggap wajib di
+  rekap nilai.
 
 ## 1.0.7 (2026-12-09)
 - Tambah **Upload soal banyak mapel sekaligus**: tombol *+ Pilih folder banyak mapel...* memindai folder induk

@@ -408,6 +408,8 @@ def _halaman_wajib(u, halaman, mode) -> list[int]:
         return []
     wajib = []
     for h, isi in L["halaman"].items():
+        if not any(isi.get(j) for j in ("pg", "isian", "uraian")):
+            continue
         if mode == "pg" and not isi.get("pg"):
             continue
         wajib.append(int(h))
