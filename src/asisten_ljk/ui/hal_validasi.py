@@ -7,7 +7,7 @@ dengan penyimpanan & pemulihan nyata di data_ujian.db.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QVBoxLayout, QWidget)
 
@@ -15,7 +15,7 @@ from .. import baca
 from ..excel import potongan_soal
 from ..nilai import hitung
 from ..proses import rapikan_nama
-from .gaya import (BarisPil, NavKasus, Pesan, angka, baris, buka, chip, kartu, kepala_halaman, label,
+from .gaya import (buang_widget, BarisPil, NavKasus, Pesan, angka, baris, buka, chip, kartu, kepala_halaman, label,
                    pasang_pixmap_zoom, pemisah, pixmap_dari, tombol)
 from .hal_dasar import Halaman
 
@@ -82,9 +82,7 @@ def _hapus_layout(lay):
         it = lay.takeAt(0)
         if it.widget():
             w = it.widget()
-            w.hide()
-            w.setParent(None)
-            w.deleteLater()
+            buang_widget(w)
         elif it.layout():
             _hapus_layout(it.layout())
 
@@ -202,15 +200,16 @@ class _DasarValidasi(Halaman):
             it = self.isi_lay.takeAt(0)
             if it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
             elif it.layout():
                 _hapus_layout(it.layout())
 
     def ulang(self):
-        self._pilih(self.mapel, reset=False)
-        self.ctx.berubah.emit()
+        # Ditunda dengan alasan yang sama seperti _ke_kasus: ulang() dipanggil dari klik tombol di dalam isi.
+        def _jalankan():
+            self._pilih(self.mapel, reset=False)
+            self.ctx.berubah.emit()
+        QTimer.singleShot(0, _jalankan)
 
     def tampil(self, u):
         raise NotImplementedError
@@ -223,7 +222,9 @@ class _DasarValidasi(Halaman):
 
     def _ke_kasus(self, i: int):
         self.i = max(0, i)
-        self._pilih(self.mapel, reset=False)
+        # Bangun ulang sesudah klik selesai diproses: tombol yang diklik ikut dibongkar oleh _pilih, dan
+        # membongkarnya di tengah sinyal clicked-nya sendiri memicu crash access violation (crash.log 2026-12-10).
+        QTimer.singleShot(0, lambda: self._pilih(self.mapel, reset=False))
 
 
 # ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFrame, 
 from ..data import Ujian, kunci_nama_mapel
 from ..lembar import buat_lembar, normalisasi_bagian, normalisasi_susunan, rencana_halaman
 from ..nilai import bobot_kunci, bobot_otomatis, kunci_lengkap, skor_maks
-from .gaya import (AlurLayout, BarisPil, EditorBagianSoal, Pesan, angka, baris, buka, chip, kartu, kartu_judul,
+from .gaya import (buang_widget, AlurLayout, BarisPil, EditorBagianSoal, Pesan, angka, baris, buka, chip, kartu, kartu_judul,
                    kepala_halaman, kolom, label, pasang_pixmap_zoom, pemisah, pixmap_dari, tombol, tanya)
 from .hal_dasar import Halaman
 
@@ -194,9 +194,7 @@ class HalLembar(Halaman):
             it = self.pratinjau.takeAt(0)
             if it and it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
         try:
             sus = self.susunan()
             _, pdf = buat_lembar(None, ujian_id="CONTOH", versi=1, mapel=self.nama.text() or "Mapel",
@@ -378,9 +376,7 @@ class HalKunci(Halaman):
             it = lay.takeAt(0)
             w = it.widget() if it else None
             if w:
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
 
     def _pilih(self, m):
         self.pesan.sembunyi()

@@ -12,7 +12,7 @@ from ..ai import PENYEDIA
 from ..baca import EKSTENSI
 from ..excel import buat_rekap, nama_berkas_rekap, potongan_soal
 from ..nilai import MODE, hitung
-from .gaya import (BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
+from .gaya import (buang_widget, BarisPil, KartuPilih, Pesan, angka, baris, buka, chip, galat, isi_tinggi_tabel, kartu, kepala_halaman,
                    label, pasang_pixmap_zoom, pixmap_dari, tabel_bersih, tanya, tombol, TabGaris)
 from .hal_dasar import Halaman
 from .pekerja import PekerjaNilai
@@ -296,9 +296,7 @@ class HalNilai(Halaman):
         while self.hasil_lay.count():
             w = self.hasil_lay.takeAt(0).widget()
             if w:
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
 
     def _gagal(self, teks):
         self.b_mulai.setEnabled(True)
@@ -667,9 +665,7 @@ class HalRekap(Halaman):
             it = self.grid_analisis.takeAt(0)
             if it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
 
     @staticmethod
     def _potongan(u, it):

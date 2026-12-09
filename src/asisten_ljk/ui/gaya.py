@@ -30,6 +30,21 @@ from ..lembar import ASET as _ASET
 PANAH = (_ASET / "panah_bawah.png").as_posix()
 FONT_JUDUL = "Space Grotesk"
 
+# Widget yang sedang menunggu deleteLater(). Rujukan Python ditahan di sini supaya garbage collector tidak
+# menghapus objek C++-nya lebih awal (mis. tombol yang sedang diklik saat tampilannya dibangun ulang), penyebab
+# crash "access violation" di pyside6.abi3.dll.
+_MENUNGGU_HAPUS: dict[int, QWidget] = {}
+
+
+def buang_widget(w: QWidget) -> None:
+    """Lepaskan widget dari tampilan lalu hapus dengan aman sesudah event yang sedang berjalan selesai."""
+    k = id(w)
+    _MENUNGGU_HAPUS[k] = w
+    w.destroyed.connect(lambda *_a, k=k: _MENUNGGU_HAPUS.pop(k, None))
+    w.hide()
+    w.setParent(None)
+    w.deleteLater()
+
 
 def zoom_persen() -> int:
     return _ZOOM_PERSEN
@@ -437,9 +452,7 @@ class BarisPil(QWidget):
             it = self.lay.takeAt(0)
             if it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
         self.nilai = None
         for kunci, teks in pilihan:
             b = tombol(teks, nama="pilUsul" if kunci.startswith("~") else self.gaya)
@@ -949,9 +962,7 @@ class EditorBagianSoal(QWidget):
             it = self._lay_baris.takeAt(0)
             if it and it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
         self.baris_widget = []
         n_total = len(self._bagian)
         for idx, b in enumerate(self._bagian):
@@ -1052,9 +1063,7 @@ class NavKasus(QFrame):
             it = self.h.takeAt(0)
             if it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
         sisa = sum(1 for k in range(n) if k not in selesai)
         ket = f"{sisa} {self.ket}" if sisa else (teks_semua or f"Semua {self.kata.lower()} sudah selesai")
         self.h.addWidget(QLabel(f"<b>{self.kata} {i + 1} dari {n}</b>&nbsp;&nbsp;"

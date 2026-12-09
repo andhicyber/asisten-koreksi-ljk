@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QFrame, QGri
 from .. import siswa as modul_siswa
 from ..konfigurasi import nama_folder_asesmen, nama_folder_kelas
 from ..nilai import MODE, hitung
-from .gaya import (Pesan, baris, buka, chip, galat, gulir, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
+from .gaya import (buang_widget, Pesan, baris, buka, chip, galat, gulir, isi_tinggi_tabel, kartu, kartu_judul, kepala_halaman, kolom,
                    label, tabel_bersih, tombol, tanya)
 
 JALUR = {"pg": "Hanya PG", "manual": "PG + manual", "semua": "Semua"}
@@ -80,9 +80,7 @@ class HalBeranda(Halaman):
             it = lay.takeAt(0)
             if it.widget():
                 w = it.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
+                buang_widget(w)
 
     def segarkan(self):
         ctx = self.ctx
@@ -383,18 +381,14 @@ class HalSiswa(Halaman):
 
     def _isi(self, daftar):
         for w, _, _ in self.baris_siswa:
-            w.hide()
-            w.setParent(None)
-            w.deleteLater()
+            buang_widget(w)
         self.baris_siswa = []
         for d in daftar:
             self._baris(d["absen"], d["nama"])
 
     def _hapus(self, w):
         self.baris_siswa = [b for b in self.baris_siswa if b[0] is not w]
-        w.hide()
-        w.setParent(None)
-        w.deleteLater()
+        buang_widget(w)
 
     def tambah(self):
         terbesar = 0

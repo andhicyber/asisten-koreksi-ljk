@@ -1,6 +1,9 @@
 # Catatan perubahan
 
 ## 1.0.8 (belum dirilis)
+- Perbaiki aplikasi tertutup sendiri (access violation di Qt) di layar Butuh Validasi, mis. sesudah *Pindahkan*
+  atau *Lanjut ke kasus berikutnya* pada *Pilih lembar kembar*: tampilan kini dibangun ulang sesudah klik selesai
+  diproses, dan widget lama dibuang lewat `buang_widget` yang menahan rujukannya sampai Qt menghapusnya.
 - Perbaiki analisis soal tanpa AI: soal bernomor 1 atau 11 yang kalimatnya diawali kata judul bagian
   (mis. *"11. Isilah titik-titik ..."*, *"1. Lengkapilah kalimat ..."*) kini ikut terhitung, tidak lagi dianggap
   judul bagian. Judul *"II."* yang terbaca OCR sebagai *"11."* tetap dikenali sebagai judul.
