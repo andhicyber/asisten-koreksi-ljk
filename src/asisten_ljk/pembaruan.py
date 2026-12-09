@@ -360,6 +360,67 @@ def bisa_menulis_folder(folder: Path) -> bool:
         return False
 
 
+def cari_powershell() -> str | None:
+    """Cari jalur absolut powershell.exe / pwsh.exe tanpa bergantung pada PATH."""
+    kandidat: list[Path] = []
+    for env_var in ("SystemRoot", "WINDIR"):
+        akar = os.environ.get(env_var)
+        if akar:
+            kandidat.append(Path(akar) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+            kandidat.append(Path(akar) / "Sysnative" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+    kandidat.append(Path(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"))
+    for nama in ("powershell.exe", "powershell", "pwsh.exe", "pwsh"):
+        ditemukan = shutil.which(nama)
+        if ditemukan:
+            kandidat.append(Path(ditemukan))
+    pf = os.environ.get("ProgramFiles")
+    if pf:
+        kandidat.append(Path(pf) / "PowerShell" / "7" / "pwsh.exe")
+
+    terlihat: set[str] = set()
+    for p in kandidat:
+        kunci = str(p).lower()
+        if kunci in terlihat:
+            continue
+        terlihat.add(kunci)
+        try:
+            if p.is_file():
+                return str(p)
+        except OSError:
+            continue
+    return None
+
+
+def cari_cmd() -> str | None:
+    """Cari jalur absolut cmd.exe sebagai cadangan bila PowerShell tidak tersedia."""
+    kandidat: list[Path] = []
+    comspec = os.environ.get("ComSpec") or os.environ.get("COMSPEC")
+    if comspec:
+        kandidat.append(Path(comspec))
+    for env_var in ("SystemRoot", "WINDIR"):
+        akar = os.environ.get(env_var)
+        if akar:
+            kandidat.append(Path(akar) / "System32" / "cmd.exe")
+    kandidat.append(Path(r"C:\Windows\System32\cmd.exe"))
+    for nama in ("cmd.exe", "cmd"):
+        ditemukan = shutil.which(nama)
+        if ditemukan:
+            kandidat.append(Path(ditemukan))
+
+    terlihat: set[str] = set()
+    for p in kandidat:
+        kunci = str(p).lower()
+        if kunci in terlihat:
+            continue
+        terlihat.add(kunci)
+        try:
+            if p.is_file():
+                return str(p)
+        except OSError:
+            continue
+    return None
+
+
 def buat_skrip_terapkan_patch(
     patch: PatchSiap,
     folder_target: Path,
@@ -367,8 +428,10 @@ def buat_skrip_terapkan_patch(
     buka_ulang: bool = True,
 ) -> Path:
     """Buat skrip PowerShell terpisah untuk menimpa file setelah aplikasi keluar + rollback otomatis bila gagal."""
-    skrip_path = patch.folder_staging / "terapkan_patch.ps1"
-    exe_target = folder_target / NAMA_EXE_WINDOWS
+    sumber_dir = patch.folder_staging.resolve()
+    target_dir = Path(folder_target).resolve()
+    skrip_path = sumber_dir / "terapkan_patch.ps1"
+    exe_target = target_dir / NAMA_EXE_WINDOWS
 
     def _ps_quote(s: str) -> str:
         return "'" + s.replace("'", "''") + "'"
@@ -376,8 +439,8 @@ def buat_skrip_terapkan_patch(
     baris = [
         "$ErrorActionPreference = 'Stop'",
         f"$pidInduk = {int(pid_induk)}",
-        f"$sumber = {_ps_quote(str(patch.folder_staging))}",
-        f"$tujuan = {_ps_quote(str(folder_target))}",
+        f"$sumber = {_ps_quote(str(sumber_dir))}",
+        f"$tujuan = {_ps_quote(str(target_dir))}",
         f"$exeTujuan = {_ps_quote(str(exe_target))}",
         "$cadangan = $exeTujuan + '.bak'",
         "for ($i = 0; $i -lt 60; $i++) {",
@@ -385,24 +448,107 @@ def buat_skrip_terapkan_patch(
         "  Start-Sleep -Milliseconds 250",
         "}",
         "Start-Sleep -Milliseconds 300",
+        "function Salin-DenganUlang([string]$asal, [string]$tuj) {",
+        "  $akhirErr = $null",
+        "  for ($c = 0; $c -lt 12; $c++) {",
+        "    try {",
+        "      Copy-Item -LiteralPath $asal -Destination $tuj -Force",
+        "      return",
+        "    } catch {",
+        "      $akhirErr = $_",
+        "      Start-Sleep -Milliseconds 300",
+        "    }",
+        "  }",
+        "  throw $akhirErr",
+        "}",
         "try {",
-        "  if (Test-Path $exeTujuan) { Copy-Item -Force $exeTujuan $cadangan }",
-        "  $daftar = Get-ChildItem -Path $sumber -Recurse -File | Where-Object { $_.Name -notin @('patch_manifest.json','terapkan_patch.ps1') }",
+        "  $sumber = (Get-Item -LiteralPath $sumber).FullName",
+        "  if (Test-Path -LiteralPath $exeTujuan) { Copy-Item -LiteralPath $exeTujuan -Destination $cadangan -Force }",
+        "  $daftar = Get-ChildItem -LiteralPath $sumber -Recurse -File | Where-Object { $_.Name -notin @('patch_manifest.json','terapkan_patch.ps1','terapkan_patch.cmd') }",
         "  foreach ($f in $daftar) {",
         "    $rel = $f.FullName.Substring($sumber.Length).TrimStart('\\','/')",
         "    $dst = Join-Path $tujuan $rel",
         "    $dir = Split-Path -Parent $dst",
-        "    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }",
-        "    Copy-Item -Force $f.FullName $dst",
+        "    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }",
+        "    Salin-DenganUlang $f.FullName $dst",
         "  }",
-        "  if (Test-Path $cadangan) { Remove-Item -Force $cadangan -ErrorAction SilentlyContinue }",
+        "  if (Test-Path -LiteralPath $cadangan) { Remove-Item -LiteralPath $cadangan -Force -ErrorAction SilentlyContinue }",
         "} catch {",
-        "  if (Test-Path $cadangan) { Copy-Item -Force $cadangan $exeTujuan -ErrorAction SilentlyContinue }",
+        "  if (Test-Path -LiteralPath $cadangan) { Copy-Item -LiteralPath $cadangan -Destination $exeTujuan -Force -ErrorAction SilentlyContinue }",
         "  exit 1",
         "}",
-        f"if ({'$true' if buka_ulang else '$false'} -and (Test-Path $exeTujuan)) {{ Start-Process -FilePath $exeTujuan -WorkingDirectory $tujuan }}",
-        "Remove-Item -Recurse -Force $sumber -ErrorAction SilentlyContinue",
+        f"if ({'$true' if buka_ulang else '$false'} -and (Test-Path -LiteralPath $exeTujuan)) {{ Start-Process -FilePath $exeTujuan -WorkingDirectory $tujuan }}",
+        "Remove-Item -LiteralPath $sumber -Recurse -Force -ErrorAction SilentlyContinue",
     ]
+    skrip_path.write_text("\r\n".join(baris) + "\r\n", encoding="utf-8-sig")
+    return skrip_path
+
+
+def buat_skrip_terapkan_patch_cmd(
+    patch: PatchSiap,
+    folder_target: Path,
+    pid_induk: int,
+    buka_ulang: bool = True,
+) -> Path:
+    """Buat skrip Batch (.cmd) cadangan bila PowerShell tidak tersedia/diblokir di komputer pengguna."""
+    sumber_dir = patch.folder_staging.resolve()
+    target_dir = Path(folder_target).resolve()
+    skrip_path = sumber_dir / "terapkan_patch.cmd"
+    exe_target = target_dir / NAMA_EXE_WINDOWS
+    cadangan = target_dir / f"{NAMA_EXE_WINDOWS}.bak"
+
+    def _bat_esc(s: str) -> str:
+        return s.replace("%", "%%")
+
+    baris = [
+        "@echo off",
+        "setlocal EnableExtensions",
+        "chcp 65001 >nul 2>&1",
+        f"set \"PID_INDUK={int(pid_induk)}\"",
+        f"set \"SUMBER={_bat_esc(str(sumber_dir))}\"",
+        f"set \"TUJUAN={_bat_esc(str(target_dir))}\"",
+        f"set \"EXE_TUJUAN={_bat_esc(str(exe_target))}\"",
+        f"set \"CADANGAN={_bat_esc(str(cadangan))}\"",
+        "set \"TASKLIST_EXE=%SystemRoot%\\System32\\tasklist.exe\"",
+        "set \"FINDSTR_EXE=%SystemRoot%\\System32\\findstr.exe\"",
+        "set \"PING_EXE=%SystemRoot%\\System32\\ping.exe\"",
+        "for /L %%I in (1,1,30) do (",
+        "  if exist \"%TASKLIST_EXE%\" if exist \"%FINDSTR_EXE%\" (",
+        "    \"%TASKLIST_EXE%\" /FI \"PID eq %PID_INDUK%\" /NH 2>nul | \"%FINDSTR_EXE%\" /C:\"%PID_INDUK%\" >nul",
+        "    if errorlevel 1 goto :mulai_salin",
+        "  ) else (",
+        "    goto :mulai_salin",
+        "  )",
+        "  if exist \"%PING_EXE%\" \"%PING_EXE%\" -n 2 127.0.0.1 >nul 2>&1",
+        ")",
+        ":mulai_salin",
+        "if exist \"%EXE_TUJUAN%\" copy /Y \"%EXE_TUJUAN%\" \"%CADANGAN%\" >nul || goto :gagal",
+    ]
+    for rel in patch.daftar_berkas:
+        src_file = sumber_dir / rel
+        dst_file = target_dir / rel
+        baris.append(f'if not exist "{_bat_esc(str(dst_file.parent))}" mkdir "{_bat_esc(str(dst_file.parent))}"')
+        baris.append(f'call :salin_ulang "{_bat_esc(str(src_file))}" "{_bat_esc(str(dst_file))}" || goto :gagal')
+
+    baris.extend([
+        "if exist \"%CADANGAN%\" del /F /Q \"%CADANGAN%\" >nul 2>&1",
+        "if exist \"%SUMBER%\\_internal\" rd /S /Q \"%SUMBER%\\_internal\" >nul 2>&1",
+        f"if exist \"%SUMBER%\\{NAMA_EXE_WINDOWS}\" del /F /Q \"%SUMBER%\\{NAMA_EXE_WINDOWS}\" >nul 2>&1",
+    ])
+    if buka_ulang:
+        baris.append("if exist \"%EXE_TUJUAN%\" start \"\" /D \"%TUJUAN%\" \"%EXE_TUJUAN%\"")
+    baris.extend([
+        "exit /b 0",
+        ":gagal",
+        "if exist \"%CADANGAN%\" copy /Y \"%CADANGAN%\" \"%EXE_TUJUAN%\" >nul 2>&1",
+        "exit /b 1",
+        ":salin_ulang",
+        "for /L %%C in (1,1,12) do (",
+        "  copy /Y \"%~1\" \"%~2\" >nul 2>&1 && exit /b 0",
+        "  if exist \"%PING_EXE%\" \"%PING_EXE%\" -n 2 127.0.0.1 >nul 2>&1",
+        ")",
+        "exit /b 1",
+    ])
     skrip_path.write_text("\r\n".join(baris) + "\r\n", encoding="utf-8")
     return skrip_path
 
@@ -417,19 +563,53 @@ def jalankan_pasang_patch(patch: PatchSiap, folder_target: Path | None = None) -
             "Aplikasi sedang berjalan dari kode sumber (bukan .exe terpasang). "
             "Patch otomatis hanya berlaku pada versi Windows terpasang atau Portable."
         )
-    skrip = buat_skrip_terapkan_patch(patch, target, os.getpid(), buka_ulang=True)
-    arg = f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{skrip}"'
+    target = Path(target).resolve()
+    pid_induk = os.getpid()
+    ps_exe = cari_powershell()
+    cmd_exe = cari_cmd()
+
+    kandidat_peluncur: list[tuple[str, list[str], str]] = []
+    if ps_exe:
+        skrip_ps = buat_skrip_terapkan_patch(patch, target, pid_induk, buka_ulang=True)
+        arg_ps = f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{skrip_ps}"'
+        kandidat_peluncur.append(
+            (ps_exe, [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(skrip_ps)], arg_ps)
+        )
+    if cmd_exe:
+        skrip_cmd = buat_skrip_terapkan_patch_cmd(patch, target, pid_induk, buka_ulang=True)
+        arg_cmd = f'/d /c "{skrip_cmd}"'
+        kandidat_peluncur.append((cmd_exe, [cmd_exe, "/d", "/c", str(skrip_cmd)], arg_cmd))
+
+    if not kandidat_peluncur:
+        raise RuntimeError(
+            "Windows PowerShell maupun Command Prompt (cmd.exe) tidak ditemukan di sistem ini. "
+            "Silakan pasang pembaruan secara manual menggunakan installer terbaru."
+        )
 
     if bisa_menulis_folder(target):
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(skrip)],
-            creationflags=flags,
-            close_fds=True,
-        )
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        galat_terakhir: Exception | None = None
+        for _, argv, _ in kandidat_peluncur:
+            try:
+                subprocess.Popen(argv, creationflags=flags, close_fds=True)
+                return
+            except OSError as e:
+                galat_terakhir = e
+        raise RuntimeError(f"Gagal menjalankan pemasang patch: {galat_terakhir}")
     else:
         import ctypes
 
-        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", arg, str(target), 0)
-        if rc <= 32:
+        galat_uac = False
+        for exe_path, _, arg_str in kandidat_peluncur:
+            rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe_path, arg_str, str(target), 0)
+            if rc > 32:
+                return
+            if rc in (5, 1223):
+                galat_uac = True
+                break
+        if galat_uac:
             raise RuntimeError("Pemasangan patch dibatalkan atau izin administrator ditolak.")
+        raise RuntimeError(
+            "Pemasangan patch tidak dapat dijalankan dengan izin administrator. "
+            "Coba jalankan aplikasi sebagai Administrator atau pasang ulang lewat installer."
+        )

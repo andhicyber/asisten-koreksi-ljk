@@ -281,6 +281,30 @@ def kemiripan_templat(lurus: np.ndarray, templat: np.ndarray) -> float:
     return float((a * b).sum() / d) if d else 0.0
 
 
+def kemiripan_struktur(lurus: np.ndarray, templat: np.ndarray) -> tuple[float, float]:
+    """Ukur kecocokan struktur cetakan (pearson, recall_cetakan) tahan tulisan tangan & beda kop/QR.
+
+    Mengabaikan kop/QR bagian atas (y < 14%) dan tepi penanda agar lembar yang dibuat di komputer
+    lain (beda ID QR / teks kop) atau halaman 2 yang penuh tulisan tangan tetap cocok akurat.
+    """
+    pearson = kemiripan_templat(lurus, templat)
+    h, w = templat.shape[:2]
+    y0, y1 = int(h * 0.14), int(h * 0.94)
+    x0, x1 = int(w * 0.05), int(w * 0.95)
+    t_roi = templat[y0:y1, x0:x1]
+    l_roi = lurus[y0:y1, x0:x1]
+    cetakan = (t_roi < 180).astype(np.uint8)
+    n_cet = int(cetakan.sum())
+    if not n_cet:
+        return pearson, 0.0
+    kertas = max(120.0, float(np.percentile(l_roi, 92)))
+    norm = np.clip(l_roi.astype(np.float32) * (255.0 / kertas), 0, 255).astype(np.uint8)
+    gelap = (norm < 210).astype(np.uint8)
+    gelap_lebar = cv2.dilate(gelap, np.ones((9, 9), np.uint8))
+    recall = float((cetakan & gelap_lebar).sum()) / n_cet
+    return pearson, recall
+
+
 # ---------------------------------------------------------------------------
 # Pembacaan kotak
 # ---------------------------------------------------------------------------

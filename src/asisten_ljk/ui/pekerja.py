@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 
 from ..ai import KlienAI
-from ..data import Ujian
+from ..data import NAMA_DB, Ujian
 from ..excel import buat_rekap
 from ..konfigurasi import Pengaturan
 from ..nilai import hitung
@@ -21,23 +21,30 @@ class PekerjaNilai(QThread):
     gagal = Signal(str)
 
     def __init__(self, peng: Pengaturan, berkas: list[Path], folder_target: Path | None, mode: str | None,
-                 folder_kelas: Path, nilai_ulang: bool = False, absen: set[int] | None = None):
+                 folder_kelas: Path, nilai_ulang: bool = False, absen: set[int] | None = None,
+                 folder_cadangan: Path | None = None):
         super().__init__()
         self.absen = absen
         self.peng, self.berkas, self.folder_target = peng, berkas, folder_target
         self.mode, self.folder_kelas, self.nilai_ulang = mode, folder_kelas, nilai_ulang
+        self.folder_cadangan = folder_cadangan
 
     def run(self):
         penilai = None
         target = None
+        cadangan = None
         try:
             penilai = Penilai(self.peng, lambda p, t: self.kemajuan.emit(p, t))
             target = Ujian(self.folder_target) if self.folder_target else None
+            if self.folder_cadangan and (not self.folder_target or Path(self.folder_cadangan) != Path(self.folder_target)):
+                if (Path(self.folder_cadangan) / NAMA_DB).is_file():
+                    cadangan = Ujian(self.folder_cadangan)
             if target and self.mode:
                 target.set_meta("mode", self.mode)
             if self.berkas:
                 rk = penilai.impor(self.berkas, target=target,
-                                   folder_tidak_dikenali=self.folder_kelas / "tidak_dikenali", absen=self.absen)
+                                   folder_tidak_dikenali=self.folder_kelas / "tidak_dikenali",
+                                   absen=self.absen, cadangan=cadangan)
             else:
                 rk = Ringkasan()
             daftar = list(rk.ujian)
@@ -75,6 +82,8 @@ class PekerjaNilai(QThread):
                 penilai.tutup()
             if target:
                 target.tutup()
+            if cadangan:
+                cadangan.tutup()
 
 
 class PekerjaTesAI(QThread):

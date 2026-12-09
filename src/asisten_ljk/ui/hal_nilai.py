@@ -228,8 +228,10 @@ class HalNilai(Halaman):
         self.progres.setValue(0)
         self.teks_progres.setText("Meluruskan lembar dan membaca QR…")
         self._tahap("busy")
+        m_aktif = self.ctx.mapel_sah()
+        folder_cadangan = (self.ctx.folder_kelas / m_aktif) if m_aktif else None
         self.pekerja = PekerjaNilai(self.ctx.peng, berkas, folder_target, self._mode(), self.ctx.folder_kelas,
-                                    nilai_ulang, absen=absen)
+                                    nilai_ulang, absen=absen, folder_cadangan=folder_cadangan)
         self.pekerja.kemajuan.connect(lambda p, t: (self.progres.setValue(p), self.teks_progres.setText(t)))
         self.pekerja.selesai.connect(self._selesai)
         self.pekerja.gagal.connect(self._gagal)
@@ -284,7 +286,16 @@ class HalNilai(Halaman):
         if rk.scan_dobel:
             bagian.append(f"{rk.scan_dobel} scan dobel dari kertas yang sama dipindah ke 4_cek_gagal_scan/kembar.")
         if rk.tidak_dikenali:
-            bagian.append(f"{rk.tidak_dikenali} halaman tidak dikenali (penanda/QR tidak terbaca): pindai ulang.")
+            n_asing = sum((rk.qr_asing or {}).values())
+            n_gagal = max(0, rk.tidak_dikenali - n_asing)
+            if n_asing:
+                kode = ", ".join(sorted(rk.qr_asing))
+                bagian.append(
+                    f"{n_asing} halaman memiliki QR dari komputer/mapel lain ({kode}) yang belum cocok dengan "
+                    "lembar jawab di kelas ini: buat lembar jawab dengan susunan soal yang sama pada mapel aktif lalu coba lagi."
+                )
+            if n_gagal:
+                bagian.append(f"{n_gagal} halaman tidak dikenali (penanda/QR tidak terbaca): pindai ulang.")
         if rk.galat_ai:
             bagian.append(f"{rk.galat_ai} kotak gagal dibaca AI; masuk Periksa jawaban.")
 

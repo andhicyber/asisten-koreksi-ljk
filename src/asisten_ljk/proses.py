@@ -5,6 +5,7 @@ Dipakai oleh tampilan (di thread terpisah) dan bisa diuji tanpa tampilan.
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,6 +34,7 @@ class Ringkasan:
     dilewati: int = 0
     pesan: list = field(default_factory=list)
     ujian: list = field(default_factory=list)       # Ujian yang mendapat lembar baru
+    qr_asing: dict = field(default_factory=dict)    # ujian_id dari komputer/mapel lain yang belum cocok -> jumlah halaman
 
 
 def sidik_berkas(path: Path) -> str:
@@ -73,21 +75,74 @@ class Penilai:
             u.tutup()
         self._ujian.clear()
 
-    def _tebak_tanpa_qr(self, k: baca.Kenal, calon: list[Ujian]) -> tuple[Ujian, int] | None:
-        """QR tidak terbaca: cocokkan dengan templat ujian yang mungkin."""
-        skor = []
+    @staticmethod
+    def _kata_kunci_mapel(teks: str) -> set[str]:
+        umum = {
+            "scan", "jawaban", "lembar", "masuk", "kelas", "sdn", "smp", "sma", "madrasah",
+            "asas", "uts", "uas", "pts", "pas", "ganjil", "genap", "pendidikan", "bahasa",
+            "pelajaran", "mapel", "soal", "baru", "hasil", "gabung",
+        }
+        return {k for k in re.findall(r"[a-z0-9]+", (teks or "").lower()) if len(k) >= 3 and k not in umum}
+
+    @staticmethod
+    def _cocok_struktur(pearson: float, recall: float) -> bool:
+        return (recall >= 0.88 and pearson >= 0.65) or (pearson >= 0.78 and recall >= 0.80)
+
+    def _tebak_tanpa_qr(
+        self,
+        k: baca.Kenal,
+        calon: list[Ujian],
+        path: Path | None = None,
+        cadangan: Ujian | None = None,
+    ) -> tuple[Ujian, int] | None:
+        """QR tidak terbaca atau berasal dari komputer lain: cocokkan dengan templat ujian yang cocok."""
+        terbaik_per_ujian: list[tuple[float, float, float, Ujian, int]] = []
         for u in calon:
+            calon_v: list[tuple[float, float, float, int]] = []
             for v in u.daftar_versi():
                 if v <= 0:
                     continue
                 t = self.templat(u, v)
                 if k.hal and k.hal <= len(t):
-                    skor.append((baca.kemiripan_templat(k.lurus, t[k.hal - 1]), u, v))
-        if not skor:
+                    pearson, recall = baca.kemiripan_struktur(k.lurus, t[k.hal - 1])
+                    if self._cocok_struktur(pearson, recall):
+                        gab = 0.5 * pearson + 0.5 * recall
+                        calon_v.append((gab, pearson, recall, v))
+            if calon_v:
+                # Pilih versi dengan skor tertinggi; jika nyaris seri (< 0.01), pilih versi terbaru.
+                maks_gab = max(x[0] for x in calon_v)
+                dekat = [x for x in calon_v if maks_gab - x[0] < 0.01]
+                pilih = max(dekat, key=lambda x: x[3])
+                terbaik_per_ujian.append((pilih[0], pilih[1], pilih[2], u, pilih[3]))
+
+        if not terbaik_per_ujian:
             return None
-        skor.sort(key=lambda x: -x[0])
-        if skor[0][0] >= 0.75 and (len(skor) == 1 or skor[0][0] - skor[1][0] >= 0.04):
-            return skor[0][1], skor[0][2]
+        terbaik_per_ujian.sort(key=lambda x: -x[0])
+        if len(terbaik_per_ujian) == 1:
+            return terbaik_per_ujian[0][3], terbaik_per_ujian[0][4]
+        if terbaik_per_ujian[0][0] - terbaik_per_ujian[1][0] >= 0.04:
+            return terbaik_per_ujian[0][3], terbaik_per_ujian[0][4]
+
+        # Beberapa mapel punya susunan templat identik (mis. sama-sama 20 PG + 10 Isian + 5 Uraian).
+        # Gunakan petunjuk folder asal, nama folder sumber, atau mapel aktif sebagai pemecah seri.
+        seri = [x for x in terbaik_per_ujian if terbaik_per_ujian[0][0] - x[0] < 0.04]
+        if path is not None:
+            try:
+                p_res = Path(path).resolve()
+                for _, _, _, u, v in seri:
+                    if u.folder.resolve() in p_res.parents:
+                        return u, v
+            except OSError:
+                pass
+            kata_jalur = self._kata_kunci_mapel(f"{path.parent.name} {path.parent.parent.name}")
+            if kata_jalur:
+                cocok_nama = [x for x in seri if self._kata_kunci_mapel(x[3].mapel) & kata_jalur]
+                if len(cocok_nama) == 1:
+                    return cocok_nama[0][3], cocok_nama[0][4]
+        if cadangan is not None:
+            for _, _, _, u, v in seri:
+                if u.ujian_id == cadangan.ujian_id:
+                    return u, v
         return None
 
     def _tebak_mapel_lama(self, qr_mentah: str, calon: list[Ujian]) -> Ujian | None:
@@ -106,13 +161,17 @@ class Penilai:
                 return u
         return calon[0] if len(calon) == 1 else None
     def impor(self, berkas: list[Path], target: Ujian | None = None, folder_tidak_dikenali: Path | None = None,
-              absen: set[int] | None = None) -> Ringkasan:
-        """absen: bila diisi, hanya lembar dengan No. Absen ini yang dinilai; lainnya dilewati (tetap 'baru')."""
+              absen: set[int] | None = None, cadangan: Ujian | None = None) -> Ringkasan:
+        """absen: bila diisi, hanya lembar dengan No. Absen ini yang dinilai; lainnya dilewati (tetap 'baru').
+        cadangan: mapel aktif di UI sebagai pemecah seri bila QR berasal dari komputer lain."""
         rk = Ringkasan(berkas=len(berkas))
         calon = [target] if target else [Ujian(f) for f in self.katalog.semua()]
+        if cadangan is not None and all(x.ujian_id != cadangan.ujian_id for x in calon) and target is None:
+            calon.append(cadangan)
         for u in calon:
             self._ujian.setdefault(u.ujian_id, u)
         tersentuh: dict[str, Ujian] = {}
+        peta_qr_asing: dict[tuple[str, int], tuple[Ujian, int]] = {}
         for i, path in enumerate(berkas):
             path = Path(path)
             self.laporan(int(5 + 55 * i / max(1, len(berkas))), f"Meluruskan lembar dan membaca QR ({i + 1}/{len(berkas)})...")
@@ -132,6 +191,7 @@ class Penilai:
                     continue
                 k = baca.kenali(gray)
                 u, versi = None, None
+                dicocokkan_asing = False
                 if k.format_lama and k.berhasil:
                     u = target or self._tebak_mapel_lama(k.qr_mentah, calon)
                     if u is not None:
@@ -143,12 +203,29 @@ class Penilai:
                         versi = k.qr[1]
                         if u and target and u.ujian_id != target.ujian_id:
                             rk.pesan.append(f"{path.name} hal. {idx + 1}: lembar mapel {u.mapel}, bukan {target.mapel}")
+                        if u is None and (k.qr[0], k.qr[1]) in peta_qr_asing and k.berhasil:
+                            u_peta, v_peta = peta_qr_asing[(k.qr[0], k.qr[1])]
+                            t_peta = self.templat(u_peta, v_peta)
+                            if k.hal and k.hal <= len(t_peta):
+                                p_s, r_s = baca.kemiripan_struktur(k.lurus, t_peta[k.hal - 1])
+                                if r_s >= 0.85 or p_s >= 0.65:
+                                    u, versi = u_peta, v_peta
+                                    dicocokkan_asing = True
                     if u is None and k.berhasil:
-                        tebak = self._tebak_tanpa_qr(k, [x for x in calon if any(v > 0 for v in x.daftar_versi())])
+                        calon_v = [x for x in calon if any(v > 0 for v in x.daftar_versi())]
+                        tebak = self._tebak_tanpa_qr(k, calon_v, path=path, cadangan=target or cadangan)
                         if tebak:
                             u, versi = tebak
+                            if k.qr:
+                                peta_qr_asing[(k.qr[0], k.qr[1])] = (u, versi)
+                                dicocokkan_asing = True
                 if u is None or not k.berhasil or versi not in u.daftar_versi():
                     rk.tidak_dikenali += 1
+                    if k.berhasil and k.qr and u is None:
+                        rk.qr_asing[k.qr[0]] = rk.qr_asing.get(k.qr[0], 0) + 1
+                        alasan = f"QR terbaca ({k.qr[0]}), tetapi belum cocok dengan lembar jawab di kelas ini"
+                    else:
+                        alasan = k.pesan or "QR tidak terbaca"
                     tujuan = (target.folder / "4_cek_gagal_scan" / "tidak_terbaca") if target else folder_tidak_dikenali
                     if tujuan:
                         tujuan.mkdir(parents=True, exist_ok=True)
@@ -157,7 +234,7 @@ class Penilai:
                     if target:
                         target.tambah_lembar(berkas_asli=path.name, halaman_berkas=idx, sidik=sid,
                                              status="tidak_terbaca",
-                                             pelurusan=k.pesan or "QR tidak terbaca")
+                                             pelurusan=alasan)
                     continue
                 if u.ujian_id not in sudah_disalin:
                     sudah_disalin[u.ujian_id] = self._salin_asli(u, path, sidik)
@@ -172,7 +249,11 @@ class Penilai:
                     tmpl = self.templat(u, versi)
                     halaman = baca.Halaman(k.lurus, tmpl[hal - 1], L["halaman"][str(hal)])
                     bacaan = baca.baca_isi_halaman(halaman, L["susunan"].get("opsi", "ABCD"))
-                    info_lurus = f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {'ya' if k.qr else 'tidak (dicocokkan)'}"
+                    ket_qr = (
+                        f"lintas komputer ({k.qr[0]}, dicocokkan)" if dicocokkan_asing
+                        else ("ya" if k.qr else "tidak (dicocokkan)")
+                    )
+                    info_lurus = f"{k.jumlah_penanda} penanda, galat {k.galat_pt:.2f} pt, QR {ket_qr}"
                 if absen is not None and bacaan.get("no_absen") not in absen:
                     rk.dilewati += 1
                     continue

@@ -112,3 +112,57 @@ def test_qr_terpotong_dicocokkan_templat(lingkungan):
     assert imp.terbaca == 2
     assert hitung(u).siswa[4].skor["pg"] == pytest.approx(30)
     p.tutup()
+
+
+def test_qr_lintas_komputer_cocok_dengan_mapel_identik_dan_pesan_qr_asing(tmp_path):
+    from asisten_ljk.data import Ujian
+
+    # Laptop A: buat lembar jawab dan hasilkan scan siswa (hal 1 & hal 2)
+    peng_a = pengaturan(tmp_path / "laptop_a")
+    u_a = ujian_contoh(peng_a, mapel="Pendidikan Pancasila")
+    scan_dir = tmp_path / "scan_pancasila"
+    scan_dir.mkdir()
+    berkas = scan_siswa(u_a, isi_benar(6), scan_dir, "s6", si.Cacat(dpi=200, sudut=1.2, hitam=75), seed=11)
+    id_asing = u_a.ujian_id
+    u_a.tutup()
+
+    # Laptop B: punya 2 mapel dengan susunan IDENTIK (ID berbeda dari Laptop A) + 2 versi di mapel target
+    peng_b = pengaturan(tmp_path / "laptop_b")
+    ident = peng_b.identitas
+    fk = peng_b.folder_data / "2026-2027 Ganjil - ASAS" / "Kelas IV A"
+    fk.mkdir(parents=True, exist_ok=True)
+
+    u_pkn = Ujian.buat(fk, "Pendidikan Pancasila", ident)
+    u_pkn.simpan_lembar_jawab({"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}, ident)
+    u_pkn.simpan_lembar_jawab({"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}, {**ident, "kelas": "IV B"})
+    u_pkn.simpan_kunci({"pg": {str(i + 1): KUNCI[i] for i in range(20)},
+                        "isian": {str(n): "jawab" for n in range(21, 31)},
+                        "uraian": {}})
+
+    u_ipas = Ujian.buat(fk, "IPAS", ident)
+    u_ipas.simpan_lembar_jawab({"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}, ident)
+    assert u_pkn.ujian_id != id_asing and u_ipas.ujian_id != id_asing
+
+    pen = Penilai(peng_b)
+    imp = pen.impor(berkas, cadangan=u_pkn)
+    assert imp.terbaca == 2, imp
+    assert imp.tidak_dikenali == 0
+    assert imp.qr_asing == {}
+    assert hitung(u_pkn).siswa[6].skor["total"] == pytest.approx(100)
+    pen.tutup()
+    u_pkn.tutup()
+    u_ipas.tutup()
+
+    # Laptop C: susunan tidak cocok (25 PG) -> tidak berbohong "QR tidak terbaca", melainkan catat qr_asing
+    peng_c = pengaturan(tmp_path / "laptop_c")
+    fk_c = peng_c.folder_data / "2026-2027 Ganjil - ASAS" / "Kelas IV A"
+    fk_c.mkdir(parents=True, exist_ok=True)
+    u_beda = Ujian.buat(fk_c, "Pendidikan Pancasila", peng_c.identitas)
+    u_beda.simpan_lembar_jawab({"pg": 25, "isian": 5, "uraian": 5, "opsi": "ABCD"}, peng_c.identitas)
+    pen_c = Penilai(peng_c)
+    imp_c = pen_c.impor(berkas[:1], cadangan=u_beda)
+    assert imp_c.terbaca == 0
+    assert imp_c.tidak_dikenali == 1
+    assert imp_c.qr_asing == {id_asing: 1}
+    pen_c.tutup()
+    u_beda.tutup()

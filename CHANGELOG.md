@@ -1,5 +1,18 @@
 # Catatan perubahan
 
+## 1.0.2 (2026-12-09)
+- Perbaikan pemasangan patch (`[WinError 2] The system cannot find the file specified`): kini mencari jalur absolut
+  `powershell.exe` / `pwsh.exe` tanpa bergantung pada variabel `PATH`, otomatis jatuh ke cadangan skrip `cmd.exe`
+  bila PowerShell tidak tersedia atau diblokir, menggunakan UTF-8 BOM + `-LiteralPath` + retry salin untuk mengatasi
+  kunci berkas sementara dari antivirus, serta perbaikan yang sama pada OCR offline Windows.
+- Perbaikan pencocokan lembar jawab lintas komputer: lembar yang dicetak dari komputer lain (kode QR berbeda) kini
+  tetap terbaca penuh termasuk halaman 2 yang padat tulisan tangan serta saat ada beberapa mapel bersusunan identik,
+  dan tidak lagi menampilkan pesan keliru "QR tidak terbaca" jika susunan lembar jawab belum cocok di kelas aktif.
+
+## 1.0.1 (2026-12-09)
+- Perbaikan OMR pada hasil scan hitam-putih (B&W), editor urutan bagian soal pada seluruh mapel, serta fitur
+  pembaruan patch otomatis/lokal (`.zip`) tanpa menghapus data pengguna.
+
 ## 1.0.0 (2026-12-05)
 - Rilis pertama Asisten Koreksi LJK oleh Andhi, Nurul, dan Fitri.
 - Buat lembar jawab PDF (PG maks 50, isian maks 20, uraian maks 10; A–C atau A–D), versi lembar dengan QR berbeda.

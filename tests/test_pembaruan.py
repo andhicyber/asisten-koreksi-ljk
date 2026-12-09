@@ -219,3 +219,82 @@ def test_ui_tentang_patch_online_dan_lokal(tmp_path):
 
     win.close()
     ctx.tutup_semua()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Khusus Windows")
+def test_cari_powershell_dan_cmd_tanpa_path(monkeypatch):
+    # Simulasikan komputer Windows yang PATH-nya kosong / tidak berisi WindowsPowerShell\v1.0
+    monkeypatch.setenv("PATH", "")
+    ps_exe = pembaruan.cari_powershell()
+    cmd_exe = pembaruan.cari_cmd()
+    assert ps_exe and Path(ps_exe).is_file()
+    assert cmd_exe and Path(cmd_exe).is_file()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Khusus Windows")
+def test_skrip_terapkan_patch_path_kurung_siku_dan_cmd_cadangan(tmp_path):
+    # Uji folder target mengandung spasi, tanda kurung, dan kurung siku [2026]
+    for nama_mode in ("ps1", "cmd"):
+        app_dir = tmp_path / f"[2026] App ({nama_mode})"
+        (app_dir / "_internal" / "asisten_ljk" / "aset").mkdir(parents=True)
+        (app_dir / "AsistenKoreksiLJK.exe").write_bytes(b"MZ_LAMA")
+        (app_dir / "portable.txt").write_text("aman", encoding="utf-8")
+
+        z_patch = tmp_path / f"patch_{nama_mode}.zip"
+        exe_baru = f"MZ_BARU_{nama_mode}".encode("ascii")
+        with zipfile.ZipFile(z_patch, "w") as zf:
+            zf.writestr("AsistenKoreksiLJK.exe", exe_baru)
+            zf.writestr("_internal/asisten_ljk/aset/info.txt", f"isi-{nama_mode}")
+
+        patch = pembaruan.siapkan_patch_zip(z_patch, folder_kerja=tmp_path / f"staging [{nama_mode}]")
+        if nama_mode == "ps1":
+            skrip = pembaruan.buat_skrip_terapkan_patch(patch, app_dir, pid_induk=99999999, buka_ulang=False)
+            ps_exe = pembaruan.cari_powershell()
+            assert ps_exe
+            proc = subprocess.run(
+                [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(skrip)],
+                capture_output=True, text=True, timeout=30,
+            )
+        else:
+            skrip = pembaruan.buat_skrip_terapkan_patch_cmd(patch, app_dir, pid_induk=99999999, buka_ulang=False)
+            cmd_exe = pembaruan.cari_cmd()
+            assert cmd_exe
+            proc = subprocess.run(
+                [cmd_exe, "/d", "/c", str(skrip)],
+                capture_output=True, text=True, timeout=30,
+            )
+
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        assert (app_dir / "AsistenKoreksiLJK.exe").read_bytes() == exe_baru
+        assert (app_dir / "_internal" / "asisten_ljk" / "aset" / "info.txt").read_text(encoding="utf-8") == f"isi-{nama_mode}"
+        assert (app_dir / "portable.txt").read_text(encoding="utf-8") == "aman"
+        assert not (app_dir / "AsistenKoreksiLJK.exe.bak").exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Khusus Windows")
+def test_jalankan_pasang_patch_fallback_cmd_bila_powershell_gagal(tmp_path, monkeypatch):
+    app_dir = tmp_path / "AppPortabel"
+    app_dir.mkdir()
+    (app_dir / "AsistenKoreksiLJK.exe").write_bytes(b"MZ_LAMA")
+
+    z_patch = tmp_path / "patch.zip"
+    with zipfile.ZipFile(z_patch, "w") as zf:
+        zf.writestr("AsistenKoreksiLJK.exe", b"MZ_BARU")
+    patch = pembaruan.siapkan_patch_zip(z_patch, folder_kerja=tmp_path / "staging_fb")
+
+    # Simulasikan PowerShell gagal diluncurkan (mis. [WinError 2] atau diblokir kebijakan)
+    dipanggil: list[list[str]] = []
+
+    def _fake_popen(argv, **kwargs):
+        dipanggil.append(list(argv))
+        if "powershell" in argv[0].lower() or "pwsh" in argv[0].lower():
+            raise FileNotFoundError(2, "The system cannot find the file specified")
+        return object()
+
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen)
+    pembaruan.jalankan_pasang_patch(patch, folder_target=app_dir)
+
+    assert len(dipanggil) == 2
+    assert "powershell" in dipanggil[0][0].lower() or "pwsh" in dipanggil[0][0].lower()
+    assert dipanggil[1][0].lower().endswith("cmd.exe")
+    assert dipanggil[1][-1].endswith("terapkan_patch.cmd")

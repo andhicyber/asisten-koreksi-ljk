@@ -526,8 +526,10 @@ def ocr_gambar_offline(gambar_list: list[np.ndarray]) -> str:
                 manifest = td_p / "daftar.txt"
                 manifest.write_text("\n".join(img_paths), encoding="utf-8")
                 flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                from .pembaruan import cari_powershell
+                ps_exe = cari_powershell() or "powershell.exe"
                 proc = subprocess.run(
-                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_file), str(manifest)],
+                    [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_file), str(manifest)],
                     capture_output=True, text=True, encoding="utf-8", errors="replace",
                     timeout=max(60, 15 * len(img_paths)), creationflags=flags,
                 )
