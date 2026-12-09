@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 
 from .ai import GalatAI, KlienAI
-from .data import NAMA_DB, Ujian
+from .data import NAMA_DB, Ujian, cari_mapel_serupa
 from .konfigurasi import aman
 from .lembar import BATAS, bagian_baku, format_rentang_nomor, nomor_soal, normalisasi_bagian, normalisasi_susunan, sesuaikan_bagian
 from .nilai import bobot_otomatis
@@ -1213,7 +1213,11 @@ def terapkan_hasil_soal(folder_kelas: Path, identitas: dict, hasil: HasilSoal,
     if (folder / NAMA_DB).exists():
         u = Ujian(folder)
     else:
-        u = Ujian.buat(folder_kelas, mapel, identitas)
+        serupa = cari_mapel_serupa(folder_kelas, mapel)
+        if serupa is not None:
+            u = Ujian(serupa)
+        else:
+            u = Ujian.buat(folder_kelas, mapel, identitas)
     versi, path_pdf, baru = u.simpan_lembar_jawab(hasil.susunan, identitas)
     u.simpan_kunci(hasil.kunci)
     return u, versi, path_pdf, baru

@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
 
-from ..data import Ujian
+from ..data import Ujian, kunci_nama_mapel
 from ..lembar import buat_lembar, normalisasi_bagian, normalisasi_susunan, rencana_halaman
 from ..nilai import bobot_kunci, bobot_otomatis, kunci_lengkap, skor_maks
 from .gaya import (AlurLayout, BarisPil, EditorBagianSoal, Pesan, angka, baris, buka, chip, kartu, kartu_judul,
@@ -16,15 +16,10 @@ BARU = "__baru__"
 # Mapel SD Kurikulum Merdeka, ditawarkan sebagai usulan bila belum dibuat (nama tetap bisa diubah guru).
 MAPEL_SD = ("Pancasila", "B. Indonesia", "Matematika", "IPAS", "PJOK", "Seni Budaya", "B. Inggris",
             "Pend. Agama", "B. Sunda")
-SAMA = {"ppkn": "pancasila", "pendidikanpancasila": "pancasila", "bahasaindonesia": "bindonesia",
-        "mtk": "matematika", "sbdp": "senibudaya", "senidanbudaya": "senibudaya", "bahasainggris": "binggris",
-        "pai": "pendagama", "pendidikanagama": "pendagama",
-        "bahasasunda": "bsunda", "basasunda": "bsunda", "bahasadaerah": "bsunda", "bdaerah": "bsunda"}
 
 
 def _kunci_nama(t: str) -> str:
-    k = "".join(c for c in t.lower() if c.isalnum())
-    return SAMA.get(k, k)
+    return kunci_nama_mapel(t)
 
 
 def _pil_mapel(ctx, dengan_baru=False):

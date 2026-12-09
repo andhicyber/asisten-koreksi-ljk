@@ -1,5 +1,10 @@
 # Catatan perubahan
 
+## 1.0.4 (2026-12-09)
+- Pencegahan duplikat sinonim mata pelajaran: **Upload soal** dan **Buat lembar jawab** kini mengenali sinonim umum
+  (seperti `B. Indonesia` / `Bahasa Indonesia`, `PPKn` / `Pancasila`, `B. Sunda` / `Bahasa Sunda`, `MTK` / `Matematika`,
+  `PAI` / `Pend. Agama`, `SBdP` / `Seni Budaya`, `PJOK` / `Penjas`) sehingga tidak lagi membuat folder mapel kembar.
+
 ## 1.0.3 (2026-12-09)
 - Perbaikan menu **Periksa jawaban**: kunci jawaban Isian dan rubrik/pedoman Uraian kini selalu tampil pada mode
   **PG + koreksi guru** (sebelumnya tampil `(kunci kosong)` meski kunci sudah disimpan), serta karakter `<`/`>`

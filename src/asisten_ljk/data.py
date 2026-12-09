@@ -58,6 +58,78 @@ def id_baru() -> str:
     return "".join(secrets.choice(HURUF_ID) for _ in range(6))
 
 
+SINONIM_MAPEL = {
+    "ppkn": "pancasila",
+    "pkn": "pancasila",
+    "pendidikanpancasila": "pancasila",
+    "pendpancasila": "pancasila",
+    "pendidikankewarganegaraan": "pancasila",
+    "bahasaindonesia": "bindonesia",
+    "bindo": "bindonesia",
+    "bind": "bindonesia",
+    "bhsindonesia": "bindonesia",
+    "bhsindo": "bindonesia",
+    "mtk": "matematika",
+    "mat": "matematika",
+    "ilmupengetahuanalamdansosial": "ipas",
+    "sbdp": "senibudaya",
+    "sbk": "senibudaya",
+    "senidanbudaya": "senibudaya",
+    "senibudayadanprakarya": "senibudaya",
+    "bahasainggris": "binggris",
+    "bing": "binggris",
+    "bhsinggris": "binggris",
+    "pai": "pendagama",
+    "paibp": "pendagama",
+    "pabp": "pendagama",
+    "pendidikanagama": "pendagama",
+    "pendidikanagamaislam": "pendagama",
+    "pendidikanagamaislamdanbudipekerti": "pendagama",
+    "agamaislam": "pendagama",
+    "agama": "pendagama",
+    "bahasasunda": "bsunda",
+    "basasunda": "bsunda",
+    "bhssunda": "bsunda",
+    "bahasadaerah": "bsunda",
+    "bdaerah": "bsunda",
+    "bhsdaerah": "bsunda",
+    "penjas": "pjok",
+    "penjaskes": "pjok",
+    "penjasorkes": "pjok",
+    "olahraga": "pjok",
+}
+
+
+def kunci_nama_mapel(teks: str) -> str:
+    """Normalisasi nama mapel termasuk sinonim umum SD agar tidak tercipta mapel kembar."""
+    k = "".join(c for c in (teks or "").lower() if c.isalnum())
+    return SINONIM_MAPEL.get(k, k)
+
+
+def cari_mapel_serupa(folder_kelas: Path, mapel: str) -> Path | None:
+    """Cari folder mapel yang sudah ada di kelas ini dengan nama sama atau sinonim."""
+    target = kunci_nama_mapel(mapel)
+    if not target:
+        return None
+    akar = Path(folder_kelas)
+    if not akar.is_dir():
+        return None
+    for sub in sorted(akar.iterdir()):
+        if not sub.is_dir() or not (sub / NAMA_DB).is_file():
+            continue
+        if kunci_nama_mapel(sub.name) == target:
+            return sub
+        try:
+            con = sqlite3.connect(str(sub / NAMA_DB))
+            r = con.execute("SELECT nilai FROM meta WHERE kunci='mapel'").fetchone()
+            con.close()
+            if r and kunci_nama_mapel(str(r[0])) == target:
+                return sub
+        except sqlite3.Error:
+            continue
+    return None
+
+
 class Ujian:
     """Satu folder mapel beserta data_ujian.db-nya."""
 
@@ -78,6 +150,12 @@ class Ujian:
         folder = Path(folder_kelas) / aman(mapel)
         if (folder / NAMA_DB).exists():
             raise FileExistsError(f"Mapel {mapel} sudah ada di kelas ini.")
+        serupa = cari_mapel_serupa(folder_kelas, mapel)
+        if serupa is not None:
+            raise FileExistsError(
+                f"Mapel {mapel} sudah ada di kelas ini sebagai '{serupa.name}'. "
+                "Pilih mapel tersebut agar tidak terjadi duplikat."
+            )
         u = cls(folder)
         u.set_meta("ujian_id", id_baru())
         u.set_meta("mapel", mapel)

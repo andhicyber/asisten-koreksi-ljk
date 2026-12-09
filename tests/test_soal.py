@@ -775,4 +775,37 @@ def test_hibrida_ocr_ai_pulihkan_bagian_terlewat_dan_prompt():
     assert h2.kunci["isian"]["26"] == "k6" and h2.kunci["isian"]["35"] == "k15"
 
 
+def test_cegah_duplikat_sinonim_mapel(tmp_path):
+    from asisten_ljk.data import Ujian
+    from asisten_ljk.soal import HasilSoal, terapkan_hasil_soal
+
+    fk = tmp_path / "Kelas III A"
+    fk.mkdir(parents=True)
+    ident = {"sekolah": "SDN 1", "kelas": "III A", "tahun_pelajaran": "2026/2027", "semester": "Ganjil"}
+
+    u1 = Ujian.buat(fk, "B. Indonesia", ident)
+    u1.simpan_lembar_jawab({"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"}, ident)
+    id_awal = u1.ujian_id
+    u1.tutup()
+
+    # 1. Buat mapel baru dengan sinonim ('Bahasa Indonesia', 'B. Indo') harus ditolak agar tidak kembar
+    with pytest.raises(FileExistsError, match="B. Indonesia"):
+        Ujian.buat(fk, "Bahasa Indonesia", ident)
+    with pytest.raises(FileExistsError, match="B. Indonesia"):
+        Ujian.buat(fk, "B. Indo", ident)
+
+    # 2. Upload soal dengan nama sinonim ('Bahasa Indonesia') otomatis memakai mapel 'B. Indonesia' yang sudah ada
+    hasil = HasilSoal(
+        mapel="Bahasa Indonesia",
+        susunan={"pg": 20, "isian": 10, "uraian": 5, "opsi": "ABCD"},
+        kunci={"pg": {str(i): "A" for i in range(1, 21)}, "isian": {}, "uraian": {}},
+    )
+    u2, _, _, _ = terapkan_hasil_soal(fk, ident, hasil)
+    assert u2.folder.name == "B. Indonesia"
+    assert u2.ujian_id == id_awal
+    assert not (fk / "Bahasa Indonesia").exists()
+    u2.tutup()
+
+
+
 

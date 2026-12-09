@@ -32,7 +32,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
   <template data-k="for" list="{{ nav }}" as="n" hint-placeholder-count="8">
     <button onClick="{{ n.go }}" aria-expanded="{{ n.expanded }}" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px 10px {{ n.pl }}px; font-size: {{ n.fs }}px; font-weight: 500; min-height: {{ n.mh }}px; background: {{ n.bg }}; color: {{ n.fg }}"><span style="display: flex; align-items: center; gap: 8px"><template data-k="if" value="{{ n.isChild }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 99px; background: currentColor; opacity: .6"></span></template>{{ n.label }}</span><span style="display: flex; align-items: center; gap: 6px"><template data-k="if" value="{{ n.hasBadge }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 700; background: #F59E0B; color: #1F1300; border-radius: 99px; padding: 2px 8px">{{ n.badge }}</span></template><template data-k="if" value="{{ n.isGroup }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="transform: rotate({{ n.rot }}deg); transition: transform .15s"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></template></span></button>
   </template>
-  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.3</span>oleh Andhi, Nurul, Fitri · Tentang</button>
+  <button onClick="{{ go.tentang }}" style="margin-top: auto; text-align: left; border: 0; border-top: 1px solid #24335C; background: {{ tentangBg }}; color: #C9D2E6; border-radius: 0 0 10px 10px; padding: 12px 8px 4px; font-size: 12px; line-height: 1.5; min-height: 44px"><span style="display: block; color: #FFFFFF; font-weight: 600">Asisten Koreksi LJK v1.0.4</span>oleh Andhi, Nurul, Fitri · Tentang</button>
 </nav>
 
 <main style="flex: 999 1 560px; min-width: 0; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
@@ -371,7 +371,7 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <div style="background: #fff; border: 1px solid #E3E8EF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; align-items: center; gap: 14px">
         <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7" fill="#3B82F6"></rect><circle cx="11" cy="12" r="3" fill="#fff"></circle><circle cx="21" cy="12" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="11" cy="21" r="3" fill="none" stroke="#fff" stroke-width="1.6"></circle><circle cx="21" cy="21" r="3" fill="#fff"></circle></svg>
-        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.3 · Aplikasi gratis untuk guru SD</div></div>
+        <div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Asisten Koreksi LJK</div><div style="font-size: 14px; color: #4B5565">Versi 1.0.4 · Aplikasi gratis untuk guru SD</div></div>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px">
         <div style="background: #F4F6FA; border-radius: 10px; padding: 14px 16px"><div style="font-size: 12px; font-weight: 700; color: #4B5565; letter-spacing: .04em">DIBUAT OLEH</div><ul style="margin: 8px 0 0; padding-left: 18px; font-size: 15px; line-height: 1.8"><li>Andhi</li><li>Nurul</li><li>Fitri</li></ul></div>
@@ -385,13 +385,13 @@ td{padding:10px 12px;border-bottom:1px solid #EEF1F5;font-size:14px}
     <template data-k="if" value="{{ about.inst }}" hint-placeholder-val="{{ false }}">
     <div style="font-size: 14px; color: #4B5565">Pratinjau installer Windows (Inno Setup). Installer Linux menampilkan teks yang sama.</div>
     <div style="background: #fff; border: 1px solid #A9B4CC; border-radius: 8px; box-shadow: 0 10px 30px rgba(15,27,61,.15); overflow: hidden; max-width: 640px">
-      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.3</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
+      <div style="background: #F3F3F3; border-bottom: 1px solid #D0D5DD; padding: 8px 12px; font-size: 12px; display: flex; justify-content: space-between"><span>Pemasangan Asisten Koreksi LJK 1.0.4</span><span style="letter-spacing: 8px; color: #4B5565">– □ ×</span></div>
       <div style="display: flex; min-height: 300px">
         <div style="width: 160px; flex: none; background: linear-gradient(180deg, #0F1B3D, #1D4ED8); display: flex; align-items: flex-end; padding: 16px; box-sizing: border-box; color: #fff; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px">Asisten Koreksi LJK</div>
         <div style="flex: 1; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.6">
           <template data-k="if" value="{{ about.step1 }}" hint-placeholder-val="{{ true }}">
             <div style="font-size: 17px; font-weight: 700">Selamat datang</div>
-            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.3</b> di komputer Anda.</div>
+            <div>Program ini akan memasang <b>Asisten Koreksi LJK 1.0.4</b> di komputer Anda.</div>
             <div>Dibuat oleh <b>Andhi, Nurul, dan Fitri</b>. Gratis untuk semua guru dan sekolah.</div>
             <div style="color: #4B5565">Tutup aplikasi lain sebelum melanjutkan. Klik Berikutnya untuk lanjut.</div>
           </template>
@@ -1235,7 +1235,7 @@ class Component extends DCLogic {
 
     const aTab = S.aboutTab || 'info', iStep = S.instStep || 1;
     const aboutTabs = [['info','Tentang'],['inst','Pratinjau installer']].map(([id, label]) => ({ label, pick: set({ aboutTab: id }), bg: aTab === id ? '#1D4ED8' : '#fff', fg: aTab === id ? '#fff' : '#141A26', border: aTab === id ? '#1D4ED8' : '#CBD2DC' }));
-    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.3) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
+    const about = { info: aTab === 'info', inst: aTab === 'inst', step1: iStep === 1, step2: iStep === 2, back: set({ instStep: 1 }), backOp: iStep === 1 ? 0.5 : 1, next: set({ instStep: 2 }), nextLabel: iStep === 1 ? 'Berikutnya >' : 'Pasang', bukaLisensi: set({ aboutMsg: 'Membuka berkas LICENSE (GNU GPL-3.0 + pasal 7b).' }), cekVersi: set({ aboutMsg: 'Anda sudah memakai versi terbaru (v1.0.4) dari GitHub Releases. Bila ada patch baru, tombol "Unduh & pasang patch" muncul otomatis.' }), pasangPatch: set({ aboutMsg: 'Pilih berkas AsistenKoreksiLJK-*-Patch-Windows.zip untuk memperbarui aplikasi tanpa instal ulang (data tetap aman).' }), adaMsg: !!S.aboutMsg, msg: S.aboutMsg || '' };
     const tentangBg = S.screen === 'tentang' ? '#1B2A55' : 'transparent';
     const NAMES = ['Alya Putri','Bima Saputra','Cahya Ramadhan','Dafa Kurniawan','Elsa Fitriani','Fikri Maulana','Gilang Permana','Hana Salsabila','Intan Nuraini','Jaka Prasetyo'];
     const cekMap = { 3: 1, 7: 1, 11: 1, 19: 1 };
