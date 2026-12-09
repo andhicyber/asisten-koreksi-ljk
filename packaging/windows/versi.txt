@@ -1,16 +1,16 @@
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(1, 0, 7, 0), prodvers=(1, 0, 7, 0), mask=0x3f, flags=0x0, OS=0x40004,
+  ffi=FixedFileInfo(filevers=(1, 0, 8, 0), prodvers=(1, 0, 8, 0), mask=0x3f, flags=0x0, OS=0x40004,
                     fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('042104B0', [
       StringStruct('CompanyName', 'Andhi, Nurul, Fitri'),
       StringStruct('FileDescription', 'Asisten Koreksi LJK'),
-      StringStruct('FileVersion', '1.0.7'),
+      StringStruct('FileVersion', '1.0.8'),
       StringStruct('InternalName', 'AsistenKoreksiLJK'),
       StringStruct('LegalCopyright', 'Hak cipta (C) 2026 Andhi, Nurul, Fitri. GNU GPL v3 + pasal 7(b).'),
       StringStruct('OriginalFilename', 'AsistenKoreksiLJK.exe'),
       StringStruct('ProductName', 'Asisten Koreksi LJK'),
-      StringStruct('ProductVersion', '1.0.7')])]),
+      StringStruct('ProductVersion', '1.0.8')])]),
     VarFileInfo([VarStruct('Translation', [0x0421, 1200])])
   ]
 )
